@@ -17,11 +17,12 @@ const { themeOptions, sites } = useMonitor()
 const { t, locale, billingUnit } = useLabels()
 const server = computed(() => props.row)
 const online = computed(() => isOnline(server.value, props.now))
+const lastSeen = computed(() => online.value ? null : epochMillis(server.value.last_updated))
 const switches = computed(() => props.site.list?.sysConfig ?? {})
 const showTraffic = computed(() => switches.value.show_tf !== false)
 const architecture = computed(() => fieldText(server.value.arch))
 const region = computed(() => fieldText(server.value.region))
-const systemLocation = computed(() => [fieldText(server.value.os), region.value].filter(Boolean).join(' · '))
+const systemLocation = computed(() => [region.value, fieldText(server.value.os)].filter(Boolean).join(' · '))
 const flagUrl = computed(() => {
   const code = region.value.toLowerCase()
   if (!/^[a-z]{2}$/.test(code) || code === 'xx') return ''
@@ -176,7 +177,9 @@ function progress(value) {
         <span v-if="architecture" class="aqua-arch aqua-meta-value" :title="t('architecture') + ' ' + architecture">{{ architecture }}</span>
         <span v-if="systemLocation" class="aqua-system-reading aqua-meta-value" :title="systemLocation">{{ systemLocation }}</span>
         <div v-if="tags.length || group" class="aqua-node-labels">
-          <span v-for="(tag, index) of tags" :key="index" class="aqua-label-badge aqua-node-tag" :title="t('tags') + ' · ' + tag">{{ tag }}</span>
+          <div v-if="tags.length" class="aqua-node-tags" tabindex="0" role="group" :aria-label="t('tags')">
+            <span v-for="(tag, index) of tags" :key="index" class="aqua-label-badge aqua-node-tag" :title="tag">{{ tag }}</span>
+          </div>
           <span v-if="group" class="aqua-label-badge aqua-group-tag" :title="t('server_group') + ' · ' + group">{{ group }}</span>
         </div>
       </div>
@@ -238,5 +241,8 @@ function progress(value) {
         <span v-if="renewal">{{ renewal }}</span>
       </footer>
     </div>
+    <p v-if="lastSeen !== null" class="aqua-server-last-seen">
+      {{ t('lastSeen') }} <time :datetime="new Date(lastSeen).toISOString()">{{ timeLabel(server.last_updated) }}</time>
+    </p>
   </article>
 </template>

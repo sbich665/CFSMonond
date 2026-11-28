@@ -498,22 +498,32 @@ body {
 #cfs-aqua .aqua-server-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 #cfs-aqua .aqua-server-location {
   grid-row: 3;
-  row-gap: calc(var(--aqua-column-gap) / 1.5);
   font-size: 12px;
 }
 #cfs-aqua :is(.aqua-system-reading, .aqua-detail-subtitle) { color: var(--aqua-muted); font-size: 12px; }
 #cfs-aqua .aqua-node-labels {
+  --aqua-label-gap: calc(var(--aqua-column-gap) / 1.5);
   display: flex;
-  flex-wrap: wrap;
   justify-content: flex-end;
-  align-items: baseline;
-  gap: calc(var(--aqua-column-gap) / 1.5);
+  align-items: center;
+  gap: var(--aqua-label-gap);
   min-inline-size: 0;
   max-inline-size: 42cqi;
   font-size: var(--aqua-reading-size);
   color: var(--aqua-muted);
 }
-#cfs-aqua .aqua-node-labels .aqua-label-badge { max-inline-size: 100%; }
+#cfs-aqua .aqua-node-tags {
+  display: flex;
+  gap: var(--aqua-label-gap);
+  min-inline-size: 0;
+  overflow-x: auto;
+  padding-block: 2px;
+  scrollbar-width: none;
+}
+#cfs-aqua .aqua-node-tags:focus-visible { outline: 1px solid var(--aqua-blue); border-radius: 4px; }
+#cfs-aqua .aqua-node-tag { flex: none; }
+#cfs-aqua .aqua-group-tag { flex: none; max-inline-size: 100%; }
+#cfs-aqua .aqua-node-tags + .aqua-group-tag { max-inline-size: 50%; }
 #cfs-aqua .aqua-node-labels:only-child {
   grid-column: 1 / -1;
   inline-size: 100%;
@@ -521,16 +531,13 @@ body {
   contain: inline-size;
   margin-inline-start: 0;
 }
-@container (inline-size < 32em) {
-  #cfs-aqua .aqua-node-labels:has(.aqua-node-tag):not(:only-child) {
-    grid-row: 2;
-    grid-column: 1 / -1;
-    inline-size: 100%;
-    max-inline-size: none;
-    contain: inline-size;
-    margin-inline-start: 0;
-  }
+#cfs-aqua .aqua-server-last-seen {
+  margin: auto var(--aqua-gutter) var(--aqua-gutter);
+  text-align: end;
+  font-size: var(--aqua-reading-size);
+  color: var(--aqua-muted);
 }
+#cfs-aqua .aqua-server-last-seen time { white-space: nowrap; color: var(--aqua-ink); }
 #cfs-aqua .aqua-status {
   display: inline-flex;
   justify-self: end;
