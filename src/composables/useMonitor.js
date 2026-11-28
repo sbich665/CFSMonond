@@ -6,16 +6,16 @@ import { fieldText } from '../utils/metrics.js'
 export const MonitorKey = Symbol('monitor')
 
 export function createMonitor(runtime) {
+  const startup = shallowReactive({ ready: false, error: null, redirecting: false })
   const challenges = shallowRef([])
   const paused = new Map()
   const ratePeaks = shallowRef({ download: null, upload: null })
   const themeOptions = shallowRef(normalizeThemeOptions())
   const overviewFilters = reactive({ server_group: null, region: null, order: 'default' })
-  let redirected = false
 
   function login(base) {
-    if (redirected) return
-    redirected = true
+    if (startup.redirecting) return
+    startup.redirecting = true
     window.location.assign(adminUrl(base))
   }
 
@@ -82,7 +82,7 @@ export function createMonitor(runtime) {
     return request
   }
 
-  return { runtime, sites, entries, serverGroups, serverRegions, overviewFilters, challenges, paused, ratePeaks, themeOptions, bootstrap, login, list }
+  return { runtime, sites, startup, entries, serverGroups, serverRegions, overviewFilters, challenges, paused, ratePeaks, themeOptions, bootstrap, login, list }
 }
 
 export function useMonitor() {

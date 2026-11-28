@@ -3,6 +3,8 @@ import { epochMillis, latestPatch } from '../utils/metrics.js'
 import { ID_LIMIT, openLive } from '../utils/live.js'
 import { useMonitor } from './useMonitor.js'
 
+const FIRST_HANDSHAKE_WAIT_MS = 3000
+
 export function usePageActivity({ start, resume, suspend }) {
   let started = false
   let wasVisible
@@ -30,19 +32,48 @@ export function usePageActivity({ start, resume, suspend }) {
 }
 
 export function useConnections() {
-  const { paused } = useMonitor()
+  const { paused, startup } = useMonitor()
   const states = shallowReactive(new Map())
   const timedOut = shallowReactive(new Set())
   const timeoutSite = computed(() => timedOut.values().next().value)
   const stops = new Map()
+  const waitingForSocket = new Set()
+  let hasSnapshot = false
+  let handshakeTimer
+
+  function finishStartup() {
+    clearTimeout(handshakeTimer)
+    handshakeTimer = undefined
+    waitingForSocket.clear()
+    startup.ready = true
+  }
+
+  function showSnapshot() {
+    if (startup.ready || document.hidden) return
+    hasSnapshot = true
+    if (!waitingForSocket.size) finishStartup()
+    else handshakeTimer ??= setTimeout(finishStartup, FIRST_HANDSHAKE_WAIT_MS)
+  }
 
   function updateStatus(site, state) {
+    if (!startup.ready) {
+      if (state === 'connecting') {
+        waitingForSocket.add(site)
+        return
+      }
+      waitingForSocket.delete(site)
+      if (hasSnapshot && !waitingForSocket.size) finishStartup()
+    }
     states.set(site.index, state)
     if (state === 'paused') timedOut.add(site)
     else timedOut.delete(site)
   }
 
   function disconnect() {
+    hasSnapshot = false
+    waitingForSocket.clear()
+    clearTimeout(handshakeTimer)
+    handshakeTimer = undefined
     for (const stop of stops.values()) stop()
     stops.clear()
   }
@@ -83,7 +114,7 @@ export function useConnections() {
     updateStatus(site, 'stopped')
   }
 
-  return { states, timeoutSite, connect, disconnect, stayDisconnected }
+  return { states, timeoutSite, connect, disconnect, showSnapshot, stayDisconnected }
 }
 
 export function createBatchBuffer(flush) {

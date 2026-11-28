@@ -5,11 +5,7 @@ import { router } from './router/index.js'
 import { readRuntime } from './utils/config.js'
 import './theme.css'
 
-try {
+export function mount(events) {
   const runtime = readRuntime()
-  createApp(App).provide(MonitorKey, createMonitor(runtime)).use(router).mount('#app')
-} catch (error) {
-  const container = document.getElementById('app')
-  container.setAttribute('role', 'alert')
-  container.textContent = error.message
+  createApp(App, events).provide(MonitorKey, createMonitor(runtime)).use(router).mount('#app')
 }

@@ -382,7 +382,8 @@ body {
   min-width: 0;
 }
 #cfs-aqua .aqua-server-tags {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(62%) minmax(0, 1fr);
   grid-column: 1 / -1;
   grid-row: 2;
   align-items: center;
@@ -391,12 +392,16 @@ body {
   font-size: clamp(.61rem, .51rem + .8cqi, .72rem);
   color: var(--aqua-muted);
 }
-#cfs-aqua .aqua-meta-item {
+#cfs-aqua :is(.aqua-ip-tags, .aqua-meta-center) {
   display: flex;
   align-items: center;
   gap: calc(var(--aqua-column-gap) / 1.6);
   min-inline-size: 0;
+  max-inline-size: 100%;
 }
+#cfs-aqua .aqua-ip-tags { grid-column: 1; justify-self: start; }
+#cfs-aqua .aqua-meta-center { grid-column: 2; justify-self: center; }
+#cfs-aqua .aqua-meta-center:only-child { grid-column: 1 / -1; }
 #cfs-aqua .aqua-meta-separator {
   flex: none;
   margin-inline: clamp(.12em, .34cqi, .38em);
@@ -410,8 +415,6 @@ body {
   white-space: nowrap;
 }
 #cfs-aqua .aqua-meta-value { color: var(--aqua-ink); }
-#cfs-aqua .aqua-meta-item:has(.aqua-ip-tag) { flex: none; }
-#cfs-aqua .aqua-meta-item:has(.aqua-server-load) { max-inline-size: 48%; }
 #cfs-aqua :is(.aqua-ip-tag, .aqua-agent, .aqua-arch, .aqua-group-tag) {
   border-radius: 4px;
   padding-inline: .3em;
@@ -434,7 +437,7 @@ body {
   color: #1f5b48;
   box-shadow: inset 0 1px var(--aqua-glint);
 }
-#cfs-aqua .aqua-agent { margin-inline-start: auto; max-inline-size: min(32%, 18ch); }
+#cfs-aqua .aqua-agent { grid-column: 3; justify-self: end; max-inline-size: min(100%, 18ch); }
 #cfs-aqua .aqua-arch { font-size: 11px; }
 #cfs-aqua .aqua-server-link {
   display: block;
@@ -828,9 +831,9 @@ body {
 #cfs-aqua .aqua-setting-fields select { min-width: 0; padding-inline: 6px; text-overflow: ellipsis; }
 #cfs-aqua .aqua-setting-check input { accent-color: var(--aqua-blue); margin: 0; justify-self: end; }
 #cfs-aqua .aqua-setting-fields > button { grid-column: 1 / -1; justify-self: end; margin: 4px var(--aqua-gutter); }
-#cfs-aqua .aqua-turnstile { max-width: 100%; margin-top: 8px; }
+#cfs-aqua .aqua-turnstile { max-width: 100%; margin-top: 8px; overflow-x: auto; }
 #cfs-aqua .aqua-state { padding-block: var(--aqua-section-gap); overflow-wrap: anywhere; }
-#cfs-aqua > .aqua-window > .aqua-state { padding-inline: var(--aqua-main-padding); }
+#cfs-aqua .aqua-window > .aqua-state { padding-inline: var(--aqua-main-padding); }
 #cfs-aqua .aqua-state a { color: var(--aqua-blue); }
 #cfs-aqua .aqua-live-status {
   display: flex;

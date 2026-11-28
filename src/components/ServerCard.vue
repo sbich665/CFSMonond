@@ -23,16 +23,9 @@ const architecture = computed(() => fieldText(server.value.arch))
 const location = computed(() => [server.value.os, server.value.region].map(fieldText).filter(Boolean).join(' · '))
 const group = computed(() => fieldText(server.value.server_group))
 const agent = computed(() => fieldText(server.value.agent_version))
-const metadata = computed(() => [
-  ...[4, 6].filter(version => hasIpVersion(server.value, version)).map(version => [
-    'ipv' + version, 'aqua-ip-tag', 'v' + version, 'IPv' + version + ' ' + t('reachable')
-  ]),
-  ['load_avg', 'aqua-server-load'],
-  ['kernel_version', 'aqua-server-kernel']
-].flatMap(([key, className, value, title]) => {
-  const text = value ?? fieldText(server.value[key])
-  return text ? [{ key, className, text, title: title ?? t(key) + ' · ' + text }] : []
-}))
+const ipVersions = computed(() => [4, 6].filter(version => hasIpVersion(server.value, version)))
+const loadAverage = computed(() => fieldText(server.value.load_avg))
+const kernelVersion = computed(() => fieldText(server.value.kernel_version))
 const osIcon = computed(() => osIconUrl(server.value.os, props.site.base))
 const failedOSIcon = ref('')
 const route = computed(() => ({
@@ -148,11 +141,15 @@ function progress(value) {
     <header class="aqua-server-header">
       <h2><RouterLink class="aqua-server-link" :to="route" :title="server.name || String(server.id)">{{ server.name || server.id }}</RouterLink></h2>
       <span class="aqua-status"><i class="aqua-lamp" :class="{ 'is-offline': !online }"></i>{{ t(online ? 'online' : 'offline') }}</span>
-      <div v-if="metadata.length || agent" class="aqua-server-tags">
-        <span v-for="(item, index) in metadata" :key="item.key" class="aqua-meta-item">
-          <span v-if="index > 0 && item.className !== 'aqua-ip-tag' && metadata[index - 1].className !== 'aqua-ip-tag'"
-            class="aqua-meta-separator" aria-hidden="true">|</span>
-          <span class="aqua-meta-value" :class="item.className" :title="item.title">{{ item.text }}</span>
+      <div v-if="ipVersions.length || loadAverage || kernelVersion || agent" class="aqua-server-tags">
+        <span v-if="ipVersions.length" class="aqua-ip-tags">
+          <span v-for="version of ipVersions" :key="version" class="aqua-meta-value aqua-ip-tag"
+            :title="'IPv' + version + ' ' + t('reachable')">v{{ version }}</span>
+        </span>
+        <span v-if="loadAverage || kernelVersion" class="aqua-meta-center">
+          <span v-if="loadAverage" class="aqua-meta-value aqua-server-load" :title="t('load_avg') + ' · ' + loadAverage">{{ loadAverage }}</span>
+          <span v-if="loadAverage && kernelVersion" class="aqua-meta-separator" aria-hidden="true">|</span>
+          <span v-if="kernelVersion" class="aqua-meta-value aqua-server-kernel" :title="t('kernel_version') + ' · ' + kernelVersion">{{ kernelVersion }}</span>
         </span>
         <span v-if="agent" class="aqua-meta-value aqua-agent" :title="t('agent_version') + ' · ' + agent">{{ agent }}</span>
       </div>

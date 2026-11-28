@@ -11,7 +11,7 @@ import { useLabels } from '../utils/i18n.js'
 import { subscribedIds, ID_LIMIT } from '../utils/live.js'
 import { epochMillis, fieldText, OFFLINE_AFTER_MS, sortOverviewEntries } from '../utils/metrics.js'
 
-const { sites, entries, serverGroups, serverRegions, overviewFilters, login, list, themeOptions } = useMonitor()
+const { sites, startup, entries, serverGroups, serverRegions, overviewFilters, login, list, themeOptions } = useMonitor()
 const { t } = useLabels()
 const search = ref('')
 const sortOptions = [
@@ -19,7 +19,7 @@ const sortOptions = [
   ['upload', 'sortUpload'], ['download', 'sortDownload'], ['expiry', 'sortExpiry']
 ]
 const now = ref(Date.now())
-const { states, timeoutSite, connect, disconnect, stayDisconnected } = useConnections()
+const { states, timeoutSite, connect, disconnect, showSnapshot, stayDisconnected } = useConnections()
 let alive = true
 let clock
 
@@ -88,13 +88,20 @@ function subscribe(site, userInitiated = false) {
   }, userInitiated)
 }
 
-function activate(refresh = false) {
+async function activate(refresh = false) {
   updateClock()
   const readable = sites.filter(canRead)
   if (!readable.length && sites.length === 1 && sites[0].config && !canRead(sites[0])) {
     login(sites[0].base)
+    return
   }
-  for (const site of readable) void list(site, refresh).then(() => subscribe(site))
+  await Promise.all(readable.map(async site => {
+    await list(site, refresh)
+    subscribe(site)
+  }))
+  if (!alive || startup.ready || startup.redirecting) return
+  if (readable.some(site => site.list) || sites.some(site => site.config && !canRead(site))) showSnapshot()
+  else startup.error = readable[0]?.listError || sites.find(site => site.configError)?.configError
 }
 
 function suspend() {

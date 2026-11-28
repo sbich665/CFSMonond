@@ -49,7 +49,7 @@ async function render() {
       sitekey: props.challenge.siteKey,
       theme: document.documentElement.dataset.theme,
       language: locale.value === 'zh' ? 'zh-cn' : 'en',
-      size: 'flexible',
+      size: target.value.clientWidth < 300 ? 'compact' : 'flexible',
       retry: 'never',
       'error-callback': () => { error.value = 'verifyFailed' },
       'expired-callback': () => { error.value = 'verifyFailed' },

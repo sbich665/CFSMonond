@@ -10,12 +10,13 @@ import { useThemeSettings } from './composables/useThemeSettings.js'
 import { adminUrl } from './utils/config.js'
 import { useLabels } from './utils/i18n.js'
 
-const { runtime, sites, challenges, themeOptions, overviewFilters, bootstrap } = useMonitor()
+const emit = defineEmits(['ready', 'startup-error'])
+const { runtime, sites, startup, challenges, themeOptions, overviewFilters, bootstrap } = useMonitor()
 const { t, locale } = useLabels()
 const settings = useThemeSettings()
 const route = useRoute()
 const router = useRouter()
-const ready = ref(false)
+const configured = ref(false)
 const settingsOpen = ref(false)
 const sidebarVisible = ref(themeOptions.value.show_server_sidebar)
 const media = window.matchMedia('(prefers-color-scheme: dark)')
@@ -49,6 +50,13 @@ watchEffect(() => {
   if (!authorized.value) settingsOpen.value = false
 })
 
+watchEffect(() => {
+  if (startup.redirecting) return
+  if (configured.value && !route.matched.length) startup.ready = true
+  if (startup.ready) emit('ready')
+  else if (startup.error) emit('startup-error', new Error(t(startup.error.message)))
+}, { flush: 'post' })
+
 onMounted(async () => {
   media.addEventListener('change', changeSystem)
   if (runtime.background) {
@@ -61,48 +69,47 @@ onMounted(async () => {
       // Invalid build configuration is rejected by Vite before publishing.
     }
   }
-  await bootstrap()
-  ready.value = true
+  await Promise.all([bootstrap(), router.isReady()])
+  configured.value = true
 })
 onUnmounted(() => media.removeEventListener('change', changeSystem))
 </script>
 
 <template>
-  <div id="cfs-aqua">
-    <div class="aqua-window">
-      <header class="aqua-toolbar">
-        <div class="aqua-brand">
-          <span class="aqua-rack" aria-hidden="true"><i></i><i></i><i></i></span>
-          <span>{{ siteName }}</span>
-        </div>
-        <button
-          v-if="authorized" class="aqua-button" type="button"
-          :aria-expanded="settingsOpen" aria-controls="aqua-settings"
-          @click="settingsOpen = !settingsOpen"
-        >{{ t('settings') }}</button>
-        <a v-if="themeOptions.show_admin_link" class="aqua-button" :href="adminUrl(primary.base)">{{ t('admin') }}</a>
-      </header>
-      <ThemeSettings v-if="authorized" v-show="settingsOpen" :settings="settings" />
+  <div class="aqua-window">
+    <header class="aqua-toolbar">
+      <div class="aqua-brand">
+        <span class="aqua-rack" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span>{{ siteName }}</span>
+      </div>
+      <button
+        v-if="authorized" class="aqua-button" type="button"
+        :aria-expanded="settingsOpen" aria-controls="aqua-settings"
+        @click="settingsOpen = !settingsOpen"
+      >{{ t('settings') }}</button>
+      <a v-if="themeOptions.show_admin_link" class="aqua-button" :href="adminUrl(primary.base)">{{ t('admin') }}</a>
+    </header>
+    <ThemeSettings v-if="authorized" v-show="settingsOpen" :settings="settings" />
+    <Teleport to="#aqua-startup-gate" :disabled="startup.ready">
       <TurnstileGate v-if="challenge" :key="challenge.base" :challenge="challenge" />
-      <p v-if="!ready" class="aqua-state" role="status">{{ t('opening') }}</p>
-      <RouterView v-else v-slot="{ Component, route }">
-        <div v-if="Component" class="aqua-layout">
-          <ServerSidebar v-if="route.name === 'server'" v-show="sidebarVisible" @select="selectServers" />
-          <main class="aqua-main">
-            <component :is="Component" :key="route.fullPath"
-              v-bind="route.name === 'server' ? { sidebarVisible, onToggleSidebar: toggleSidebar } : {}"
-            />
-          </main>
-        </div>
-        <p v-else class="aqua-state" role="alert">{{ t('loadError') }} · {{ route.path }}</p>
-      </RouterView>
-      <footer class="aqua-footer">
-        <a
-          href="https://github.com/huilang-me/CF-Server-Monitor/" target="_blank" rel="noopener noreferrer"
-          :title="primary.config?.version || undefined"
-        >Powered by CF-Server-Monitor</a>
-        <span class="aqua-footer-version">CFSMonond v{{ themeVersion }}</span>
-      </footer>
-    </div>
+    </Teleport>
+    <RouterView v-if="configured" v-slot="{ Component, route }">
+      <div v-if="Component" class="aqua-layout">
+        <ServerSidebar v-if="route.name === 'server'" v-show="sidebarVisible" @select="selectServers" />
+        <main class="aqua-main">
+          <component :is="Component" :key="route.fullPath"
+            v-bind="route.name === 'server' ? { sidebarVisible, onToggleSidebar: toggleSidebar } : {}"
+          />
+        </main>
+      </div>
+      <p v-else class="aqua-state" role="alert">{{ t('loadError') }} · {{ route.path }}</p>
+    </RouterView>
+    <footer class="aqua-footer">
+      <a
+        href="https://github.com/huilang-me/CF-Server-Monitor/" target="_blank" rel="noopener noreferrer"
+        :title="primary.config?.version || undefined"
+      >Powered by CF-Server-Monitor</a>
+      <span class="aqua-footer-version">CFSMonond v{{ themeVersion }}</span>
+    </footer>
   </div>
 </template>

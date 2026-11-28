@@ -16,7 +16,7 @@ defineProps({ sidebarVisible: { type: Boolean, required: true } })
 defineEmits(['toggle-sidebar'])
 
 const route = useRoute()
-const { sites, login, themeOptions } = useMonitor()
+const { sites, startup, login, themeOptions } = useMonitor()
 const { t, locale } = useLabels()
 const id = String(route.params.id)
 const siteIndex = route.query.site === undefined ? 0 : Number(route.query.site)
@@ -28,7 +28,7 @@ const currentError = ref(site ? '' : t('loadError'))
 const historyError = ref('')
 const fetchingHistory = ref(false)
 const range = ref(0.167)
-const { states, connect, disconnect, stayDisconnected } = useConnections()
+const { states, connect, disconnect, showSnapshot, stayDisconnected } = useConnections()
 const socketState = computed(() => states.get(site?.index))
 const canUseRange = computed(() => HOURS.filter(hours => hours <= 24 || site?.config?.authorization === true))
 const online = computed(() => server.value ? isOnline(server.value, now.value) : false)
@@ -91,7 +91,10 @@ async function loadCurrent() {
     currentError.value = ''
     subscribe()
   } catch (error) {
-    if (!request.signal.aborted) currentError.value = error.message
+    if (!request.signal.aborted && !closed) {
+      currentError.value = error.message
+      if (!startup.ready) startup.error = error
+    }
   } finally {
     if (currentRequest === request) currentRequest = undefined
   }
@@ -126,20 +129,23 @@ async function loadHistory(hours) {
   }
 }
 
-function activate() {
+async function activate() {
   if (!site?.config) {
     currentError.value = site?.configError?.message || t('loadError')
+    if (!startup.ready) startup.error = site?.configError || new Error(currentError.value)
     return
   }
   if (!canRead(site)) {
     login(site.base)
     return
   }
-  void loadCurrent()
+  const current = loadCurrent()
   if (!booted) {
     booted = true
-    void loadHistory(0.167)
+    await loadHistory(0.167)
   }
+  await current
+  if (!closed && server.value) showSnapshot()
 }
 
 function suspend() {
