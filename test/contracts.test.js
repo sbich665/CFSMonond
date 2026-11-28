@@ -258,6 +258,19 @@ test('overview probe windows keep real timestamps, gaps and zero readings', () =
   assert.equal(probeRows({ ping_ct: 8, loss_ct: 0 }, {}, 'Timeout', 'en')[0].trend, null)
 })
 
+test('probe names localize standard carriers and honor custom labels', () => {
+  const server = { ping_ct: 8, ping_cu: 30, ping_cm: 12, ping_bd: 22, ping_node_1: 20 }
+  const config = {
+    custom_ct_name: '电信', custom_cu_name: '中国联通', custom_cm_name: '中國移動',
+    custom_bd_name: 'Transit BGP', node_1_name: '新加坡专线'
+  }
+  const names = (settings, locale) => probeRows(server, settings, '', locale).map(row => row.name)
+  assert.deepEqual(names(config, 'en'), ['Telecom', 'Unicom', 'Mobile', 'Transit BGP', '新加坡专线'])
+  assert.deepEqual(names(config, 'zh'), ['电信', '中国联通', '中國移動', 'Transit BGP', '新加坡专线'])
+  assert.deepEqual(names({}, 'en'), ['Telecom', 'Unicom', 'Mobile', 'BGP', 'Node 1'])
+  assert.equal(names({ ...config, custom_ct_name: '电信 CN2' }, 'en')[0], '电信 CN2')
+})
+
 test('uptime uses completed 24-hour periods and requires a valid interval', () => {
   const day = 86_400_000
   assert.equal(uptimeDays(instant, instant + day - 1), 0)

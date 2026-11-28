@@ -9,7 +9,7 @@ import { createBatchBuffer, useConnections, usePageActivity } from '../composabl
 import { HOURS } from '../utils/api.js'
 import { adminUrl } from '../utils/config.js'
 import { useLabels } from '../utils/i18n.js'
-import { OFFLINE_AFTER_MS, PROBES, bytes, epochMillis, format, gpuDevices, isOnline, number, percent, probeRows, quotaBytes, timeLabel } from '../utils/metrics.js'
+import { OFFLINE_AFTER_MS, PROBES, bytes, epochMillis, format, gpuDevices, isOnline, number, percent, probeName, probeRows, quotaBytes, timeLabel } from '../utils/metrics.js'
 
 defineProps({ sidebarVisible: { type: Boolean, required: true } })
 defineEmits(['toggle-sidebar'])
@@ -235,8 +235,10 @@ const charts = computed(() => {
       line(t('up'), row => row.net_out_speed), line(t('down'), row => row.net_in_speed)
     ] },
     ...[['delay', 'ping_', ' ms'], ['loss', 'loss_', '%']].map(([label, prefix, unit]) => ({
-      title: t(label), unit, series: PROBES.map(([key, , name, zh, en]) =>
-        line(names.value[name] || (locale.value === 'zh' ? zh : en), row => row[prefix + key]))
+      title: t(label), unit, series: PROBES.map(probe => {
+        const [key] = probe
+        return line(probeName(probe, names.value, locale.value), row => row[prefix + key])
+      })
     })),
     { title: t('io'), unit: 'B/s', series: [
       line(t('read_bps'), row => row.disk?.read_bps),

@@ -1,7 +1,7 @@
 export const PROBES = [
-  ['ct', 'custom_ct', 'custom_ct_name', '电信', 'CT'],
-  ['cu', 'custom_cu', 'custom_cu_name', '联通', 'CU'],
-  ['cm', 'custom_cm', 'custom_cm_name', '移动', 'CM'],
+  ['ct', 'custom_ct', 'custom_ct_name', '电信', 'Telecom', ['中国电信', '電信', '中國電信']],
+  ['cu', 'custom_cu', 'custom_cu_name', '联通', 'Unicom', ['中国联通', '聯通', '中國聯通']],
+  ['cm', 'custom_cm', 'custom_cm_name', '移动', 'Mobile', ['中国移动', '移動', '中國移動']],
   ['bd', 'custom_bd', 'custom_bd_name', 'BGP', 'BGP'],
   ...[1, 2, 3, 4].map(number => [
     'node_' + number, 'node_' + number, 'node_' + number + '_name', 'Node ' + number, 'Node ' + number
@@ -227,8 +227,18 @@ export function probeWindows(ping, loss, window) {
   }]))
 }
 
+export function probeName(probe, config, locale) {
+  const [, , field, zh, en, aliases] = probe
+  const configured = config[field]
+  const label = typeof configured === 'string' ? configured.trim() : ''
+  if (!label) return locale === 'zh' ? zh : en
+  if (locale === 'en' && (label === zh || aliases?.includes(label))) return en
+  return configured
+}
+
 export function probeRows(server, config, timeout, locale, includeTargets = false, windows = null) {
-  return PROBES.flatMap(([id, target, name, zh, en]) => {
+  return PROBES.flatMap(probe => {
+    const [id, target] = probe
     const ping = server['ping_' + id]
     const loss = server['loss_' + id]
     const history = windows?.get(id)
@@ -242,7 +252,7 @@ export function probeRows(server, config, timeout, locale, includeTargets = fals
     const address = server[target]
     if (!delay && !lossRate && !(includeTargets && address)) return []
     return [{
-      id, address, name: config[name] || (locale === 'zh' ? zh : en),
+      id, address, name: probeName(probe, config, locale),
       delay, lossRate, delayTimeout: delayValue === null, lossTimeout: lossValue === null,
       delayAveraged: delayAverage !== null, lossAveraged: lossAverage !== null,
       trend: delayAverage !== null || lossAverage !== null ? history : null

@@ -653,13 +653,16 @@ body {
 #cfs-aqua .aqua-path-value {
   display: inline-flex;
   align-items: center;
-  gap: clamp(.24em, .5cqi, .52em);
   vertical-align: middle;
 }
 #cfs-aqua .aqua-path-value .aqua-path-reading { display: block; white-space: nowrap; }
 #cfs-aqua .aqua-path-value[data-column-readings] {
   display: inline-grid;
-  grid-template-columns: clamp(1.35em, 6.5cqi, 3.65em) max-content;
+  inline-size: 88%;
+  min-inline-size: min-content;
+  max-inline-size: max-content;
+  grid-template-columns: minmax(2em, 5.5em) max-content;
+  column-gap: clamp(.5em, 1.65cqi, .85em);
 }
 /* Size the reading track to the longest reading in this column. */
 #cfs-aqua .aqua-path-value[data-column-readings]::before {
