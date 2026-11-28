@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { createApp } from 'vue'
+import { createMonitor, MonitorKey } from '../src/composables/useMonitor.js'
+import { useConnections } from '../src/composables/usePageActivity.js'
 import { createApi } from '../src/utils/api.js'
 import { adminUrl, normalizeThemeOptions } from '../src/utils/config.js'
 import { openLive, socketUrl, subscribedIds } from '../src/utils/live.js'
@@ -355,6 +358,52 @@ test('WS timeout pauses explicitly and reconnect delay doubles on unexpected clo
   t.mock.timers.tick(1)
   assert.equal(connections.length, 4)
   retry()
+})
+
+test('the shared loading screen waits for handshakes on entry, retry and timeout resume', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  t.after(() => { delete globalThis.window; delete globalThis.document })
+  globalThis.window = { location: { origin: base } }
+  globalThis.document = { hidden: false }
+  const sockets = []
+  t.mock.method(globalThis, 'WebSocket', function () {
+    const socket = new EventTarget()
+    socket.close = () => socket.dispatchEvent(new Event('close'))
+    sockets.push(socket)
+    return socket
+  })
+  const monitor = createMonitor({ bases: [base] })
+  const page = createApp({}).provide(MonitorKey, monitor).runWithContext(useConnections)
+  const site = monitor.sites[0]
+  site.config = { frontend_ws_timeout_minutes: 1 }
+  const showLoader = () => !monitor.startup.ready || monitor.showConnectionScreen.value
+  const subscribe = (retry = false) => page.connect(site, 'sg-01', [], () => {}, retry)
+
+  page.prepare(site, 'sg-01')
+  subscribe()
+  page.showSnapshot()
+  t.mock.timers.tick(5000)
+  assert.equal(showLoader(), true)
+  sockets[0].dispatchEvent(new Event('open'))
+  assert.equal(showLoader(), false)
+  sockets[0].close()
+  assert.equal(showLoader(), true)
+  t.mock.timers.tick(1000)
+  assert.equal(showLoader(), true)
+  sockets[1].dispatchEvent(new Event('open'))
+  assert.equal(showLoader(), false)
+  t.mock.timers.tick(60_000)
+  assert.equal(page.timeoutSite.value, site)
+  assert.equal(showLoader(), false)
+  page.stayDisconnected(site, 'sg-01')
+  subscribe()
+  assert.equal(sockets.length, 2)
+  assert.equal(showLoader(), false)
+  subscribe(true)
+  assert.equal(showLoader(), true)
+  sockets[2].dispatchEvent(new Event('open'))
+  assert.equal(showLoader(), false)
+  page.disconnect()
 })
 
 test('WS backoff caps at 30 seconds and ten retries even after short-lived handshakes', t => {

@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { version as themeVersion } from '../package.json'
 import ServerSidebar from './components/ServerSidebar.vue'
+import SiteMenu from './components/SiteMenu.vue'
 import ThemeSettings from './components/ThemeSettings.vue'
 import TurnstileGate from './components/TurnstileGate.vue'
 import { useMonitor } from './composables/useMonitor.js'
@@ -10,8 +11,8 @@ import { useThemeSettings } from './composables/useThemeSettings.js'
 import { adminUrl } from './utils/config.js'
 import { useLabels } from './utils/i18n.js'
 
-const emit = defineEmits(['ready', 'startup-error'])
-const { runtime, sites, startup, challenges, themeOptions, overviewFilters, bootstrap } = useMonitor()
+const emit = defineEmits(['loading-change', 'startup-error'])
+const { runtime, sites, startup, showConnectionScreen, challenges, themeOptions, overviewFilters, bootstrap } = useMonitor()
 const { t, locale } = useLabels()
 const settings = useThemeSettings()
 const route = useRoute()
@@ -53,8 +54,8 @@ watchEffect(() => {
 watchEffect(() => {
   if (startup.redirecting) return
   if (configured.value && !route.matched.length) startup.ready = true
-  if (startup.ready) emit('ready')
-  else if (startup.error) emit('startup-error', new Error(t(startup.error.message)))
+  if (!startup.ready && startup.error) emit('startup-error', new Error(t(startup.error.message)))
+  else emit('loading-change', !startup.ready || showConnectionScreen.value, showConnectionScreen.value && startup.ready)
 }, { flush: 'post' })
 
 onMounted(async () => {
@@ -79,7 +80,7 @@ onUnmounted(() => media.removeEventListener('change', changeSystem))
   <div class="aqua-window">
     <header class="aqua-toolbar">
       <div class="aqua-brand">
-        <span class="aqua-rack" aria-hidden="true"><i></i><i></i><i></i></span>
+        <SiteMenu :admin-href="themeOptions.show_admin_link ? adminUrl(primary.base) : undefined" />
         <span>{{ siteName }}</span>
       </div>
       <button
@@ -87,10 +88,9 @@ onUnmounted(() => media.removeEventListener('change', changeSystem))
         :aria-expanded="settingsOpen" aria-controls="aqua-settings"
         @click="settingsOpen = !settingsOpen"
       >{{ t('settings') }}</button>
-      <a v-if="themeOptions.show_admin_link" class="aqua-button" :href="adminUrl(primary.base)">{{ t('admin') }}</a>
     </header>
     <ThemeSettings v-if="authorized" v-show="settingsOpen" :settings="settings" />
-    <Teleport to="#aqua-startup-gate" :disabled="startup.ready">
+    <Teleport to="#aqua-startup-gate" :disabled="startup.ready && !showConnectionScreen">
       <TurnstileGate v-if="challenge" :key="challenge.base" :challenge="challenge" />
     </Teleport>
     <RouterView v-if="configured" v-slot="{ Component, route }">

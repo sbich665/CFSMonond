@@ -28,7 +28,7 @@ const currentError = ref(site ? '' : t('loadError'))
 const historyError = ref('')
 const fetchingHistory = ref(false)
 const range = ref(0.167)
-const { states, connect, disconnect, showSnapshot, stayDisconnected } = useConnections()
+const { states, prepare, connect, disconnect, showSnapshot, stayDisconnected } = useConnections()
 const socketState = computed(() => states.get(site?.index))
 const canUseRange = computed(() => HOURS.filter(hours => hours <= 24 || site?.config?.authorization === true))
 const online = computed(() => server.value ? isOnline(server.value, now.value) : false)
@@ -92,6 +92,7 @@ async function loadCurrent() {
     subscribe()
   } catch (error) {
     if (!request.signal.aborted && !closed) {
+      states.delete(site.index)
       currentError.value = error.message
       if (!startup.ready) startup.error = error
     }
@@ -139,6 +140,7 @@ async function activate() {
     login(site.base)
     return
   }
+  prepare(site, id)
   const current = loadCurrent()
   if (!booted) {
     booted = true

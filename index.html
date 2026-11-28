@@ -71,6 +71,9 @@
       @keyframes aqua-startup-help { to { visibility: visible; grid-template-rows: 1fr; } }
       #aqua-startup[data-failed] .aqua-startup-recovery { animation: none; visibility: visible; grid-template-rows: 1fr; }
       #aqua-startup[data-failed] .aqua-startup-track, #aqua-startup-gate:has(> section) ~ .aqua-startup-recovery { display: none; }
+      #aqua-startup[data-connection] .aqua-startup-recovery,
+      #aqua-startup:has(#aqua-startup-connection .aqua-live-status) .aqua-startup-track { display: none; }
+      #aqua-startup-connection .aqua-live-status { justify-content: center; }
       #aqua-startup-error, #aqua-startup .aqua-startup-recovery p { margin: .8em 0 0; overflow-wrap: anywhere; }
       #aqua-startup-retry {
         margin: .8em .25em .25em; padding: .3em 1.2em; border: 1px solid var(--aqua-chrome-edge, #8695a6);
@@ -82,7 +85,7 @@
   </head>
   <body>
     <div id="cfs-aqua">
-      <section id="aqua-startup" aria-labelledby="aqua-startup-title">
+      <section id="aqua-startup" aria-labelledby="aqua-startup-title" tabindex="-1">
         <div class="aqua-startup-panel">
           <h1 id="aqua-startup-title" role="status">
             <span lang="zh" data-error="监控面板未能载入">正在打开监控面板</span>
@@ -90,6 +93,7 @@
           </h1>
           <div class="aqua-startup-track" aria-hidden="true"></div>
           <div id="aqua-startup-gate"></div>
+          <div id="aqua-startup-connection"></div>
           <p id="aqua-startup-error" role="alert" hidden></p>
           <div class="aqua-startup-recovery">
             <div>

@@ -19,7 +19,7 @@ const sortOptions = [
   ['upload', 'sortUpload'], ['download', 'sortDownload'], ['expiry', 'sortExpiry']
 ]
 const now = ref(Date.now())
-const { states, timeoutSite, connect, disconnect, showSnapshot, stayDisconnected } = useConnections()
+const { states, timeoutSite, prepare, connect, disconnect, showSnapshot, stayDisconnected } = useConnections()
 let alive = true
 let clock
 
@@ -96,8 +96,11 @@ async function activate(refresh = false) {
     return
   }
   await Promise.all(readable.map(async site => {
+    prepare(site, 'all')
     await list(site, refresh)
-    subscribe(site)
+    if (!alive || document.hidden) return
+    if (site.list) subscribe(site)
+    else states.delete(site.index)
   }))
   if (!alive || startup.ready || startup.redirecting) return
   if (readable.some(site => site.list) || sites.some(site => site.config && !canRead(site))) showSnapshot()
@@ -147,7 +150,7 @@ onUnmounted(() => { alive = false })
     <p v-else-if="site.config && !canRead(site)" class="aqua-state">
       {{ site.base }} · {{ t('loginRequired') }} <a v-if="themeOptions.show_admin_link" :href="adminUrl(site.base)">{{ t('admin') }}</a>
     </p>
-    <LiveStatus v-else :state="states.get(site.index)" :source="sites.length > 1 ? site.base : ''" @resume="subscribe(site, true)" />
+    <LiveStatus v-if="canRead(site)" :state="states.get(site.index)" :source="sites.length > 1 ? site.base : ''" @resume="subscribe(site, true)" />
   </template>
   <LiveTimeoutDialog v-if="timeoutSite" :key="timeoutSite.index"
     :minutes="Number(timeoutSite.config.frontend_ws_timeout_minutes)" :source="sites.length > 1 ? timeoutSite.base : ''"

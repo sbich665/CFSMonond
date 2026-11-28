@@ -7,6 +7,10 @@ export const MonitorKey = Symbol('monitor')
 
 export function createMonitor(runtime) {
   const startup = shallowReactive({ ready: false, error: null, redirecting: false })
+  const connectionStates = shallowReactive(new Map())
+  const showConnectionScreen = computed(() => [...connectionStates.values()].some(
+    state => state === 'connecting' || state === 'reconnecting' || state === 'disconnected'
+  ))
   const challenges = shallowRef([])
   const paused = new Map()
   const ratePeaks = shallowRef({ download: null, upload: null })
@@ -82,7 +86,7 @@ export function createMonitor(runtime) {
     return request
   }
 
-  return { runtime, sites, startup, entries, serverGroups, serverRegions, overviewFilters, challenges, paused, ratePeaks, themeOptions, bootstrap, login, list }
+  return { runtime, sites, startup, connectionStates, showConnectionScreen, entries, serverGroups, serverRegions, overviewFilters, challenges, paused, ratePeaks, themeOptions, bootstrap, login, list }
 }
 
 export function useMonitor() {

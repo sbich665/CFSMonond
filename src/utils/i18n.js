@@ -8,7 +8,7 @@ const zh = {
   allGroups: '全部分组', allRegions: '全部区域', sortBy: '排序', defaultOrder: '默认顺序',
   sortTrafficUsed: '本期用量最高', sortTrafficPercent: '额度使用率最高', sortUpload: '上行速度最快',
   sortDownload: '下行速度最快', sortExpiry: '最早到期',
-  online: '在线', offline: '离线', admin: '管理', settings: '主题设置',
+  online: '在线', offline: '离线', admin: '管理', settings: '主题设置', siteMenu: '站点菜单',
   onlineNodes: '在线节点', onlineOfTotal: '在线/总数', ipv4Only: 'IPv4', ipv6Only: 'IPv6', dualStack: '双栈',
   realtimeNetwork: '实时网速', currentRate: '实时网速', peakRate: '峰值网速', peakRateHint: '本次打开页面以来的最高汇总速率',
   trafficSummary: '流量统计', summaryTotal: '合计', bootTraffic: '本次开机', periodTraffic: '本期', notReported: '暂无数据',
@@ -32,7 +32,7 @@ const zh = {
   loading: '正在载入', empty: '没有符合条件的服务器',
   loadError: '读取失败', loginRequired: '此站点需要登录', verify: '请完成人机验证',
   verifyFailed: '验证失败，请重试', widgetFailed: '人机验证组件加载失败',
-  reconnecting: '实时连接正在重试', connecting: '正在连接实时更新', disconnected: '实时连接已断开',
+  disconnected: '实时连接已断开',
   live: '实时', limited: '前 500 台订阅实时更新', liveTimeoutTitle: '实时连接超时',
   liveTimeoutMessage: '本次连接已达到 {minutes} 分钟的时限。',
   stopped: '实时更新已暂停', stayDisconnected: '断开连接', keepConnected: '保持连接', retryConnection: '重新连接',
@@ -69,7 +69,7 @@ const en = {
   allGroups: 'All groups', allRegions: 'All regions', sortBy: 'Sort', defaultOrder: 'Default order',
   sortTrafficUsed: 'Highest usage', sortTrafficPercent: 'Highest quota %', sortUpload: 'Fastest upload',
   sortDownload: 'Fastest download', sortExpiry: 'Earliest expiry',
-  online: 'Online', offline: 'Offline', admin: 'Admin', settings: 'Theme settings',
+  online: 'Online', offline: 'Offline', admin: 'Admin', settings: 'Theme settings', siteMenu: 'Site menu',
   onlineNodes: 'Online', onlineOfTotal: 'Online/total', ipv4Only: 'IPv4', ipv6Only: 'IPv6', dualStack: 'Dual stack',
   realtimeNetwork: 'Live rates', currentRate: 'Live Speed', peakRate: 'Peak Speed', peakRateHint: 'Highest aggregate rate since opening this page',
   trafficSummary: 'Traffic', summaryTotal: 'Total', bootTraffic: 'This boot', periodTraffic: 'Billing total', notReported: 'No data',
@@ -93,7 +93,7 @@ const en = {
   loading: 'Loading', empty: 'No matching servers',
   loadError: 'Could not load', loginRequired: 'This site requires sign-in', verify: 'Complete the security check',
   verifyFailed: 'Verification failed. Try again.', widgetFailed: 'Could not load Turnstile',
-  reconnecting: 'Reconnecting', connecting: 'Connecting', disconnected: 'Disconnected',
+  disconnected: 'Disconnected',
   live: 'Live', limited: 'First 500 servers live', liveTimeoutTitle: 'Live connection timed out',
   liveTimeoutMessage: 'This connection reached its {minutes}-minute limit.',
   stopped: 'Live updates paused', stayDisconnected: 'Disconnect', keepConnected: 'Keep connected', retryConnection: 'Reconnect',
@@ -123,6 +123,11 @@ const en = {
   databaseUpgradeRequired: 'The monitor database needs an upgrade'
 }
 
+const billingUnits = {
+  zh: { month: '月', quarter: '季', half_year: '半年', year: '年', two_years: '两年', three_years: '三年', four_years: '四年', five_years: '五年' },
+  en: { month: 'month', quarter: 'quarter', half_year: '6 months', year: 'year', two_years: '2 years', three_years: '3 years', four_years: '4 years', five_years: '5 years' }
+}
+
 export function useLabels() {
   const { sites } = useMonitor()
   const locale = computed(() => {
@@ -134,5 +139,9 @@ export function useLabels() {
     for (const [name, value] of Object.entries(values)) message = message.replace('{' + name + '}', String(value))
     return message
   }
-  return { locale, t }
+  function billingUnit(cycle) {
+    const units = billingUnits[locale.value]
+    return Object.hasOwn(units, cycle) ? units[cycle] : cycle
+  }
+  return { locale, t, billingUnit }
 }
