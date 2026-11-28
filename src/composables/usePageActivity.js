@@ -1,4 +1,4 @@
-import { onMounted, onUnmounted, shallowReactive } from 'vue'
+import { computed, onMounted, onUnmounted, shallowReactive } from 'vue'
 import { epochMillis, latestPatch } from '../utils/metrics.js'
 import { ID_LIMIT, openLive } from '../utils/live.js'
 import { useMonitor } from './useMonitor.js'
@@ -32,7 +32,15 @@ export function usePageActivity({ start, resume, suspend }) {
 export function useConnections() {
   const { paused } = useMonitor()
   const states = shallowReactive(new Map())
+  const timedOut = shallowReactive(new Set())
+  const timeoutSite = computed(() => timedOut.values().next().value)
   const stops = new Map()
+
+  function updateStatus(site, state) {
+    states.set(site.index, state)
+    if (state === 'paused') timedOut.add(site)
+    else timedOut.delete(site)
+  }
 
   function disconnect() {
     for (const stop of stops.values()) stop()
@@ -44,11 +52,11 @@ export function useConnections() {
     if (document.hidden || stops.has(key)) return
     if (userInitiated) paused.delete(key)
     if (paused.has(key)) {
-      states.set(site.index, paused.get(key))
+      updateStatus(site, paused.get(key))
       return
     }
     if (scope === 'all' && !ids.length) {
-      states.set(site.index, 'idle')
+      updateStatus(site, 'idle')
       return
     }
     const stop = openLive({
@@ -57,12 +65,12 @@ export function useConnections() {
       onBatch: consume,
       onStatus(state) {
         if (state === 'disconnected') stops.delete(key)
-        states.set(site.index, state === 'live' && ids.length > ID_LIMIT ? 'limited' : state)
+        updateStatus(site, state === 'live' && ids.length > ID_LIMIT ? 'limited' : state)
       },
       onTimeout() {
         stops.delete(key)
         paused.set(key, 'paused')
-        states.set(site.index, 'paused')
+        updateStatus(site, 'paused')
       }
     })
     stops.set(key, stop)
@@ -72,10 +80,10 @@ export function useConnections() {
     const key = site.index + ':' + scope
     if (paused.get(key) !== 'paused') return
     paused.set(key, 'stopped')
-    states.set(site.index, 'stopped')
+    updateStatus(site, 'stopped')
   }
 
-  return { states, connect, disconnect, stayDisconnected }
+  return { states, timeoutSite, connect, disconnect, stayDisconnected }
 }
 
 export function createBatchBuffer(flush) {

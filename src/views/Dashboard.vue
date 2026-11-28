@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch, onUnmounted } from 'vue'
 import LiveStatus from '../components/LiveStatus.vue'
+import LiveTimeoutDialog from '../components/LiveTimeoutDialog.vue'
 import OverviewSummary from '../components/OverviewSummary.vue'
 import ServerCard from '../components/ServerCard.vue'
 import { useMonitor, canRead } from '../composables/useMonitor.js'
@@ -18,7 +19,7 @@ const sortOptions = [
   ['upload', 'sortUpload'], ['download', 'sortDownload'], ['expiry', 'sortExpiry']
 ]
 const now = ref(Date.now())
-const { states, connect, disconnect, stayDisconnected } = useConnections()
+const { states, timeoutSite, connect, disconnect, stayDisconnected } = useConnections()
 let alive = true
 let clock
 
@@ -141,10 +142,12 @@ onUnmounted(() => { alive = false })
     <p v-else-if="site.config && !canRead(site)" class="aqua-state">
       {{ site.base }} · {{ t('loginRequired') }} <a v-if="themeOptions.show_admin_link" :href="adminUrl(site.base)">{{ t('admin') }}</a>
     </p>
-    <LiveStatus v-else :state="states.get(site.index)" :source="sites.length > 1 ? site.base : ''"
-      @resume="subscribe(site, true)" @stay-disconnected="stayDisconnected(site, 'all')"
-    />
+    <LiveStatus v-else :state="states.get(site.index)" :source="sites.length > 1 ? site.base : ''" @resume="subscribe(site, true)" />
   </template>
+  <LiveTimeoutDialog v-if="timeoutSite" :key="timeoutSite.index"
+    :minutes="Number(timeoutSite.config.frontend_ws_timeout_minutes)" :source="sites.length > 1 ? timeoutSite.base : ''"
+    @resume="subscribe(timeoutSite, true)" @stay-disconnected="stayDisconnected(timeoutSite, 'all')"
+  />
   <p v-if="loading && !entries.length" class="aqua-state" role="status">{{ t('loading') }}</p>
   <p v-else-if="!filtered.length" class="aqua-empty">{{ t('empty') }}</p>
   <div v-if="filtered.length" class="aqua-server-grid">

@@ -328,7 +328,10 @@ test('WS timeout pauses explicitly and reconnect delay doubles on unexpected clo
   }
   const stop = openLive({ ...common, timeoutMinutes: 1 })
   connections[0].dispatchEvent(new Event('open'))
-  t.mock.timers.tick(60_000)
+  t.mock.timers.tick(59_999)
+  assert.equal(prompted, 0)
+  assert.equal(connections[0].closed, undefined)
+  t.mock.timers.tick(1)
   assert.equal(prompted, 1)
   assert.equal(connections[0].closed, true)
   assert.deepEqual(connections[0].closeArgs, [1000, 'connection lifetime exceeded'])
@@ -337,6 +340,10 @@ test('WS timeout pauses explicitly and reconnect delay doubles on unexpected clo
   stop()
 
   const retry = openLive({ ...common, timeoutMinutes: 0 })
+  connections.at(-1).dispatchEvent(new Event('open'))
+  t.mock.timers.tick(60_000)
+  assert.equal(prompted, 1)
+  assert.equal(connections.at(-1).closed, undefined)
   connections.at(-1).dispatchEvent(new Event('close'))
   t.mock.timers.tick(999)
   assert.equal(connections.length, 2)

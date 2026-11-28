@@ -3,6 +3,7 @@ import { computed, onUnmounted, ref, shallowRef } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import FieldPanel from '../components/FieldPanel.vue'
 import LiveStatus from '../components/LiveStatus.vue'
+import LiveTimeoutDialog from '../components/LiveTimeoutDialog.vue'
 import MetricsChart from '../components/MetricsChart.vue'
 import { useMonitor, canRead } from '../composables/useMonitor.js'
 import { createBatchBuffer, useConnections, usePageActivity } from '../composables/usePageActivity.js'
@@ -272,7 +273,10 @@ const charts = computed(() => {
         <RouterLink class="aqua-button" :to="{ name: 'dashboard' }">{{ t('back') }}</RouterLink>
       </div>
     </div>
-    <LiveStatus :state="socketState" @resume="subscribe(true)" @stay-disconnected="stayDisconnected(site, id)" />
+    <LiveStatus :state="socketState" @resume="subscribe(true)" />
+    <LiveTimeoutDialog v-if="socketState === 'paused'" :minutes="Number(site.config.frontend_ws_timeout_minutes)"
+      @resume="subscribe(true)" @stay-disconnected="stayDisconnected(site, id)"
+    />
     <section class="aqua-panel aqua-history">
       <div class="aqua-panel-heading">
         <h2>{{ t('history') }}</h2>
