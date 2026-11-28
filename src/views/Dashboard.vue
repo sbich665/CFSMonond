@@ -115,31 +115,29 @@ onUnmounted(() => { alive = false })
 </script>
 
 <template>
-  <div class="aqua-page-header">
-    <h1>{{ t('overview') }}</h1>
-    <div class="aqua-page-controls">
-      <label class="aqua-overview-picker">
-        <span>{{ t('server_group') }}</span>
-        <select id="aqua-overview-group" v-model="overviewFilters.server_group" class="aqua-button">
-          <option :value="null">{{ t('allGroups') }}</option>
-          <option v-for="name of serverGroups" :key="name" :value="name">{{ name || t('ungrouped') }}</option>
-        </select>
-      </label>
-      <label class="aqua-overview-picker">
-        <span>{{ t('registrationRegion') }}</span>
-        <select id="aqua-overview-region" v-model="overviewFilters.region" class="aqua-button">
-          <option :value="null">{{ t('allRegions') }}</option>
-          <option v-for="name of serverRegions" :key="name" :value="name">{{ name }}</option>
-        </select>
-      </label>
-      <label class="aqua-overview-picker">
-        <span>{{ t('sortBy') }}</span>
-        <select id="aqua-overview-order" v-model="overviewFilters.order" class="aqua-button">
-          <option v-for="[order, label] of sortOptions" :key="order" :value="order">{{ t(label) }}</option>
-        </select>
-      </label>
-      <input v-model="search" class="aqua-search" type="search" :placeholder="t('search')" :aria-label="t('search')">
-    </div>
+  <h1 id="aqua-overview-heading" class="aqua-sr-only">{{ t('overview') }}</h1>
+  <div class="aqua-overview-toolbar" role="search" aria-labelledby="aqua-overview-heading">
+    <label class="aqua-overview-picker">
+      <span>{{ t('server_group') }}</span>
+      <select id="aqua-overview-group" v-model="overviewFilters.server_group" class="aqua-button">
+        <option :value="null">{{ t('allGroups') }}</option>
+        <option v-for="name of serverGroups" :key="name" :value="name">{{ name || t('ungrouped') }}</option>
+      </select>
+    </label>
+    <label class="aqua-overview-picker">
+      <span>{{ t('registrationRegion') }}</span>
+      <select id="aqua-overview-region" v-model="overviewFilters.region" class="aqua-button">
+        <option :value="null">{{ t('allRegions') }}</option>
+        <option v-for="name of serverRegions" :key="name" :value="name">{{ name }}</option>
+      </select>
+    </label>
+    <label class="aqua-overview-picker">
+      <span>{{ t('sortBy') }}</span>
+      <select id="aqua-overview-order" v-model="overviewFilters.order" class="aqua-button">
+        <option v-for="[order, label] of sortOptions" :key="order" :value="order">{{ t(label) }}</option>
+      </select>
+    </label>
+    <input v-model="search" class="aqua-search" type="search" :placeholder="t('search')" :aria-label="t('search')">
   </div>
   <OverviewSummary :now="now" />
   <template v-for="site of sites" :key="site.index">

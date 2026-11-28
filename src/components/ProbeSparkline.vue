@@ -25,11 +25,11 @@ watchPostEffect(() => {
   const latency = props.kind === 'delay'
   const min = latency ? Math.min(...values) : 0
   const max = latency ? Math.max(...values) : 100
-  const inset = 5
   context.clearRect(0, 0, width, height)
   context.lineWidth = 3.6
   context.lineCap = 'round'
   context.lineJoin = 'round'
+  const inset = Math.ceil(context.lineWidth / 2) + 1
 
   context.beginPath()
   context.strokeStyle = latency ? '#1878dd' : '#c07629'
@@ -41,7 +41,8 @@ watchPostEffect(() => {
       continue
     }
     const x = inset + (width - 2 * inset) * (span ? (time - start) / span : 0.5)
-    const y = height - inset - (height - 2 * inset) * (max > min ? (value - min) / (max - min) : 0.5)
+    const fraction = max > min ? Math.min(1, Math.max(0, (value - min) / (max - min))) : 0.5
+    const y = inset + (height - 2 * inset) * (1 - fraction)
     if (previous === null || time - previous > maxGap) {
       context.moveTo(x, y)
       context.lineTo(x + 0.01, y)
