@@ -9,10 +9,103 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title></title>
-    <script type="module" crossorigin src="./assets/index-BjTMhk6i.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-C3M6M9Mv.css">
+    <style>
+      body:has(#aqua-startup:not([hidden])) {
+        margin: 0;
+        padding: 0;
+        background: var(--aqua-custom-wallpaper, var(--aqua-wallpaper, linear-gradient(156deg, #b7cedf 8%, #94b2cf 51%, #55769c))) center / cover;
+      }
+      #aqua-startup:not([hidden]) {
+        --startup-surface: repeating-linear-gradient(0deg, #fff2 0 1px, #3543540a 1px 2px, transparent 2px 3px),
+          radial-gradient(ellipse at 43% 0, #fff9, transparent 72%), linear-gradient(#fbfcfd, #eef2f6 16%, #dfe5ec 47%, #c4cedb 89%, #aebbcd);
+        --startup-ink: #263649;
+        display: grid;
+        place-items: center;
+        box-sizing: border-box;
+        min-block-size: 100vh;
+        min-block-size: 100dvb;
+        padding: clamp(.65rem, 3vw, 2rem);
+        color: var(--aqua-ink, var(--startup-ink));
+        font: 14px/1.5 var(--aqua-font-family, "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif);
+        text-align: center;
+      }
+      #aqua-startup:not([hidden]) ~ #app, #aqua-startup [lang="en"],
+      html:lang(en) #aqua-startup [lang="zh"] { display: none; }
+      html:lang(en) #aqua-startup [lang="en"] { display: inline; }
+      @media (prefers-color-scheme: dark) {
+        html:not([data-theme="light"]) body:has(#aqua-startup:not([hidden])) {
+          background-image: var(--aqua-custom-wallpaper, linear-gradient(156deg, #384b62 8%, #243549 51%, #152232));
+        }
+        html:not([data-theme="light"]) #aqua-startup {
+          --startup-surface: linear-gradient(#465568, #354252 56%, #283546);
+          --startup-ink: #edf4fd;
+        }
+      }
+      #aqua-startup .aqua-startup-panel {
+        box-sizing: border-box;
+        inline-size: min(100%, 24rem);
+        padding: clamp(1.25rem, 4vw, 2rem);
+        border: 1px solid var(--aqua-chrome-edge, #75879c);
+        border-radius: .85rem;
+        background: var(--aqua-titlebar, var(--startup-surface));
+        box-shadow: inset 0 1px #ffffffe0, inset 0 -1px #54677e55, 0 1px 2px #20344d59, 0 .9rem 2.5rem #2237514f;
+      }
+      #aqua-startup-title[role="status"] { margin: 0; font-size: clamp(1.1rem, 3vw, 1.4rem); font-weight: 600; line-height: 1.35; letter-spacing: normal; }
+      #aqua-startup .aqua-startup-track {
+        overflow: hidden;
+        margin: 1em auto 0;
+        inline-size: min(100%, 14rem);
+        block-size: .85em;
+        border: 1px solid #586e89;
+        border-radius: 1em;
+        background: linear-gradient(#b8e6ff, #55aafa 35%, #2e85dd 46%, #1165c7 52%, #4aa0ef);
+        box-shadow: inset 0 1px 2px #20446680, 0 1px #ffffffe0;
+      }
+      #aqua-startup .aqua-startup-track::before {
+        content: "";
+        display: block;
+        block-size: 100%;
+        border-radius: inherit;
+        background: repeating-linear-gradient(115deg, #fff3 0 6px, transparent 6px 13px) 0 0 / 2em 100%;
+        animation: aqua-startup-flow 1s linear infinite;
+      }
+      @keyframes aqua-startup-flow { to { background-position: 2em 0; } }
+      @media (prefers-reduced-motion: reduce) { #aqua-startup .aqua-startup-track::before { animation: none; } }
+      #aqua-startup .aqua-startup-recovery { display: grid; justify-items: center; grid-template-rows: 0fr; visibility: hidden; animation: aqua-startup-help 0s 12s forwards; }
+      #aqua-startup .aqua-startup-recovery > div { overflow: hidden; min-height: 0; }
+      @keyframes aqua-startup-help { to { visibility: visible; grid-template-rows: 1fr; } }
+      #aqua-startup[data-failed] .aqua-startup-recovery { animation: none; visibility: visible; grid-template-rows: 1fr; }
+      #aqua-startup[data-failed] .aqua-startup-track, #aqua-startup-gate:has(> section) ~ .aqua-startup-recovery { display: none; }
+      #aqua-startup-error, #aqua-startup .aqua-startup-recovery p { margin: .8em 0 0; overflow-wrap: anywhere; }
+      #aqua-startup-retry {
+        margin: .8em .25em .25em; padding: .3em 1.2em; border: 1px solid var(--aqua-chrome-edge, #8695a6);
+        border-radius: .45em; background: var(--aqua-control, var(--startup-surface)); box-shadow: inset 0 1px #fffc, 0 1px 2px #24364b39;
+        color: inherit; font: inherit; cursor: pointer;
+      }
+      #aqua-startup-gate > section { margin: 1em 0 0; padding: .6em; }
+    </style>
+    <script type="module" crossorigin src="./assets/index-C-5FB4UV.js"></script>
   </head>
   <body>
-    <div id="app"><p role="status">Loading theme / 正在加载主题。若提示持续出现，请检查部署的静态资源。</p></div>
+    <div id="cfs-aqua">
+      <section id="aqua-startup" aria-labelledby="aqua-startup-title">
+        <div class="aqua-startup-panel">
+          <h1 id="aqua-startup-title" role="status">
+            <span lang="zh" data-error="监控面板未能载入">正在打开监控面板</span>
+            <span lang="en" data-error="Could not open the monitor">Opening the monitor</span>
+          </h1>
+          <div class="aqua-startup-track" aria-hidden="true"></div>
+          <div id="aqua-startup-gate"></div>
+          <p id="aqua-startup-error" role="alert" hidden></p>
+          <div class="aqua-startup-recovery">
+            <div>
+              <p id="aqua-startup-hint"><span lang="zh">主题资源尚未就绪，可刷新本页重试。</span><span lang="en">Theme files are taking longer to load. Refresh this page to try again.</span></p>
+              <button id="aqua-startup-retry" type="button" hidden><span lang="zh">重新载入</span><span lang="en">Reload</span></button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <div id="app"></div>
+    </div>
   </body>
 </html>
