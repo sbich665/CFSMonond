@@ -20,8 +20,15 @@ const online = computed(() => isOnline(server.value, props.now))
 const switches = computed(() => props.site.list?.sysConfig ?? {})
 const showTraffic = computed(() => switches.value.show_tf !== false)
 const architecture = computed(() => fieldText(server.value.arch))
-const location = computed(() => [server.value.os, server.value.region].map(fieldText).filter(Boolean).join(' · '))
+const region = computed(() => fieldText(server.value.region))
+const location = computed(() => [fieldText(server.value.os), region.value].filter(Boolean).join(' · '))
+const flagUrl = computed(() => {
+  const code = region.value.toLowerCase()
+  return /^[a-z]{2}$/.test(code) && code !== 'xx' ? new URL('/flags/' + code + '.svg', props.site.base).href : ''
+})
+const failedFlag = ref('')
 const group = computed(() => fieldText(server.value.server_group))
+const tags = computed(() => fieldText(server.value.tags).split(',').map(tag => tag.trim()).filter(Boolean))
 const agent = computed(() => fieldText(server.value.agent_version))
 const ipVersions = computed(() => [4, 6].filter(version => hasIpVersion(server.value, version)))
 const loadAverage = computed(() => fieldText(server.value.load_avg))
@@ -87,13 +94,14 @@ const expiryText = computed(() => {
   if (days === 0) return t('expiresToday')
   return t(days > 0 ? 'daysLeft' : 'daysPast', { days: Math.abs(days) })
 })
+const showPrice = computed(() => switches.value.show_price !== false)
+const billingCycle = computed(() => showPrice.value ? fieldText(server.value.billing_cycle) : '')
 const fee = computed(() => {
-  if (switches.value.show_price === false) return ''
+  if (!showPrice.value) return ''
   const price = number(server.value.price)
   if (price === 0 || price === -1) return t('free')
   if (price === null || price < 0) return ''
-  const period = server.value.billing_cycle
-  return (server.value.currency || '') + format(price) + (period ? ' / ' + t(period) : '')
+  return fieldText(server.value.currency) + (fieldText(server.value.price) || format(price))
 })
 const renewal = computed(() => expiry.value && ['0', '1'].includes(server.value.auto_renewal)
   ? t(server.value.auto_renewal === '1' ? 'renewOn' : 'renewOff')
@@ -139,7 +147,15 @@ function progress(value) {
 <template>
   <article class="aqua-panel aqua-server">
     <header class="aqua-server-header">
-      <h2><RouterLink class="aqua-server-link" :to="route" :title="server.name || String(server.id)">{{ server.name || server.id }}</RouterLink></h2>
+      <h2>
+        <RouterLink class="aqua-server-link" :to="route" :title="server.name || String(server.id)">
+          <img v-if="flagUrl && flagUrl !== failedFlag" :key="flagUrl" :src="flagUrl"
+            class="aqua-server-flag" alt="" :title="region.toUpperCase()" width="24" height="18"
+            loading="lazy" decoding="async" @error="failedFlag = $event.currentTarget.src"
+          >
+          <span class="aqua-server-name">{{ server.name || server.id }}</span>
+        </RouterLink>
+      </h2>
       <span class="aqua-status"><i class="aqua-lamp" :class="{ 'is-offline': !online }"></i>{{ t(online ? 'online' : 'offline') }}</span>
       <div v-if="ipVersions.length || loadAverage || kernelVersion || agent" class="aqua-server-tags">
         <span v-if="ipVersions.length" class="aqua-ip-tags">
@@ -153,11 +169,19 @@ function progress(value) {
         </span>
         <span v-if="agent" class="aqua-meta-value aqua-agent" :title="t('agent_version') + ' · ' + agent">{{ agent }}</span>
       </div>
-      <p v-if="architecture || location" class="aqua-server-location">
-        <span v-if="architecture" class="aqua-arch" :title="t('architecture') + ' ' + architecture">{{ architecture }}</span>
-        <span v-if="location" :title="location">{{ location }}</span>
-      </p>
-      <span v-if="group" class="aqua-group-tag" :title="t('server_group') + ' · ' + group">{{ group }}</span>
+      <div v-if="architecture || location || tags.length || group" class="aqua-server-location">
+        <span v-if="architecture" class="aqua-arch aqua-meta-value" :title="t('architecture') + ' ' + architecture">{{ architecture }}</span>
+        <span v-if="location" class="aqua-system-reading aqua-meta-value" :title="location">{{ location }}</span>
+        <dl v-if="tags.length || group" class="aqua-node-labels">
+          <div v-if="tags.length" class="aqua-node-tags">
+            <dt>{{ t('tags') }}</dt>
+            <dd><span v-for="(tag, index) of tags" :key="index" class="aqua-label-badge" :title="tag">{{ tag }}</span></dd>
+          </div>
+          <div v-if="group" :title="t('server_group') + ' · ' + group">
+            <dt>{{ t('server_group') }}</dt><dd class="aqua-label-badge aqua-group-tag">{{ group }}</dd>
+          </div>
+        </dl>
+      </div>
     </header>
     <div class="aqua-server-body">
       <div v-if="metrics.length" class="aqua-server-usage">
@@ -207,12 +231,15 @@ function progress(value) {
         </dl>
       </div>
       <ProbeMatrix :rows="paths" />
-      <footer v-if="expiry || fee" class="aqua-card-billing">
+      <footer v-if="expiry || fee || billingCycle" class="aqua-card-billing">
         <span v-if="expiry" class="aqua-expiry">
           <span>{{ t('expires') }} <time :datetime="expiry.date">{{ expiry.date }}</time></span>
           <span class="aqua-expiry-days" :class="{ 'aqua-timeout': expiry.days < 0 }">{{ expiryText }}</span>
         </span>
-        <span v-if="fee">{{ t('fee') }} <b>{{ fee }}</b></span>
+        <dl v-if="fee || billingCycle" class="aqua-billing-terms">
+          <div v-if="fee"><dt>{{ t('fee') }}</dt><dd>{{ fee }}</dd></div>
+          <div v-if="billingCycle"><dt>{{ t('billing_cycle') }}</dt><dd>{{ t(billingCycle) }}</dd></div>
+        </dl>
         <span v-if="renewal">{{ renewal }}</span>
       </footer>
     </div>
