@@ -656,6 +656,7 @@ body {
   gap: clamp(.24em, .5cqi, .52em);
   vertical-align: middle;
 }
+#cfs-aqua .aqua-path-value:has(> .aqua-probe-sparkline) { display: flex; }
 #cfs-aqua .aqua-path-value .aqua-path-reading { display: block; white-space: nowrap; }
 #cfs-aqua .aqua-probe-sparkline {
   display: block;
