@@ -8,5 +8,5 @@ export const router = createRouter({
     { path: '/', name: 'dashboard', component: Dashboard },
     { path: '/server/:id', name: 'server', component: ServerDetail }
   ],
-  scrollBehavior: () => ({ top: 0 })
+  scrollBehavior: (to, from) => to.name === 'server' || from.name === 'server' ? false : { top: 0 }
 })

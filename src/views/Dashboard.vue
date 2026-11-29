@@ -11,6 +11,10 @@ import { useLabels } from '../utils/i18n.js'
 import { subscribedIds, ID_LIMIT } from '../utils/live.js'
 import { fieldText, OFFLINE_AFTER_MS, reportTimestamp, sortOverviewEntries } from '../utils/metrics.js'
 
+const props = defineProps({ forwardReports: Boolean })
+const emit = defineEmits(['server-report'])
+defineExpose({ resume: site => subscribe(site, true) })
+
 const { sites, startup, entries, serverGroups, serverRegions, overviewFilters, login, list, themeOptions } = useMonitor()
 const { t } = useLabels()
 const search = ref('')
@@ -97,6 +101,7 @@ function subscribe(site, userInitiated = false) {
   let rows = new Map()
   let previous
   connect(site, 'all', ids, (updates, messageTimestamp) => {
+    if (props.forwardReports) emit('server-report', site, updates, messageTimestamp)
     const listRows = site.list?.servers
     if (previous !== listRows) {
       previous = listRows

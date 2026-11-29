@@ -5,6 +5,7 @@ import { createMonitor, MonitorKey } from '../src/composables/useMonitor.js'
 import { useConnections } from '../src/composables/usePageActivity.js'
 import { createApi } from '../src/utils/api.js'
 import { adminUrl, normalizeThemeOptions } from '../src/utils/config.js'
+import { mergeReadings, reportRows, trendSeries, trendTicks } from '../src/utils/detailTrends.js'
 import { openLive, socketUrl, subscribedIds } from '../src/utils/live.js'
 import {
   bootTrafficUsage, capacityLabel, capacityRows, expiryInfo, isOnline, latestReportPatch, overviewStats, probeRows, probeWindows,
@@ -14,6 +15,25 @@ import { osIconUrl } from '../src/utils/osIcon.js'
 
 const base = 'https://test-worker.example'
 const instant = Date.parse('2026-11-27T06:30:00Z')
+
+test('detail trends retain each reported sample and merge it with stored history at the same timestamp', () => {
+  const rows = reportRows({ samples: [
+    { ts: instant, data: { ping_ct: 0, cpu: 11 } },
+    { ts: instant + 1000, metrics: { cpu: 42, ping_ct: false } },
+    { ts: instant + 2000, payload: { ping_ct: null } },
+    { timestamp: instant + 3000, data: { cpu: 38 } },
+    { ts: 'invalid', data: { cpu: 95 } }
+  ] })
+  const merged = mergeReadings([{ timestamp: instant, loss_ct: 2, cpu: 9 }], rows, instant, instant + 3000)
+  const latency = trendSeries('Telecom', row => row.ping_ct, merged, { ping_ct: 0 }, { probe: true })
+  const cpu = trendSeries('CPU', row => row.cpu, merged, { cpu: 38 })
+  assert.equal(merged[0].loss_ct, 2)
+  assert.deepEqual(latency.points, [[instant, 0], [instant + 2000, null]])
+  assert.equal(latency.current, 0)
+  assert.deepEqual(cpu.points.map(([, value]) => value), [11, 42, 38])
+  assert.deepEqual(trendTicks([cpu], 100), [100, 75, 50, 25, 0])
+  assert.ok(trendTicks([cpu], null, true)[0] >= 42)
+})
 
 function fixture({ publicSite = true, turnstile = false, authenticated = false } = {}) {
   const recorded = []

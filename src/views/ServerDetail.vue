@@ -1,81 +1,154 @@
 <script setup>
-import { computed, onUnmounted, ref, shallowRef } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch, watchPostEffect } from 'vue'
+import { useRoute } from 'vue-router'
+import DetailSnapshot from '../components/DetailSnapshot.vue'
 import FieldPanel from '../components/FieldPanel.vue'
 import LiveStatus from '../components/LiveStatus.vue'
 import LiveTimeoutDialog from '../components/LiveTimeoutDialog.vue'
 import MetricsChart from '../components/MetricsChart.vue'
+import ServerSidebar from '../components/ServerSidebar.vue'
 import { useMonitor, canRead } from '../composables/useMonitor.js'
-import { createBatchBuffer, useConnections, usePageActivity } from '../composables/usePageActivity.js'
+import { useConnections, usePageActivity } from '../composables/usePageActivity.js'
 import { HOURS } from '../utils/api.js'
 import { adminUrl } from '../utils/config.js'
+import { REALTIME_HOURS, mergeReadings, reportRows, trendSeries } from '../utils/detailTrends.js'
 import { useLabels } from '../utils/i18n.js'
-import { OFFLINE_AFTER_MS, PROBES, bytes, epochMillis, format, gpuDevices, isOnline, number, percent, probeName, probeRows, quotaBytes, timeLabel } from '../utils/metrics.js'
+import { OFFLINE_AFTER_MS, PROBES, bytes, epochMillis, format, gpuDevices, isOnline, latestReportPatch, number, percent, probeName, quotaBytes, reportTimestamp, timeLabel } from '../utils/metrics.js'
+import '../detail.css'
 
-defineProps({ sidebarVisible: { type: Boolean, required: true } })
-defineEmits(['toggle-sidebar'])
+const props = defineProps({ sidebarVisible: Boolean, shared: Boolean, visible: Boolean })
+const emit = defineEmits(['close', 'select', 'toggle-sidebar', 'resume-shared'])
+defineExpose({ receiveUpdates })
 
 const route = useRoute()
 const { sites, startup, login, themeOptions } = useMonitor()
 const { t, locale } = useLabels()
 const id = String(route.params.id)
-const siteIndex = route.query.site === undefined ? 0 : Number(route.query.site)
+const siteIndex = Number(route.query.site ?? 0)
 const site = Number.isInteger(siteIndex) ? sites[siteIndex] : undefined
+const overviewRow = computed(() => site?.list?.servers.find(row => String(row.id) === id))
+const dialog = useTemplateRef('dialog')
+const navigationOpen = ref(false)
+const fieldsOpen = ref(false)
 const server = shallowRef(null)
 const history = shallowRef([])
+const liveRows = shallowRef([])
 const now = ref(Date.now())
+const historyEnd = ref(now.value)
 const currentError = ref(site ? '' : t('loadError'))
 const historyError = ref('')
 const fetchingHistory = ref(false)
-const range = ref(0.167)
-const { states, prepare, connect, disconnect, showSnapshot, stayDisconnected } = useConnections()
+const range = ref(REALTIME_HOURS)
+const realtime = computed(() => range.value === REALTIME_HOURS)
+const chartPointLimit = 500
+const { states, timeoutSite, prepare, connect, disconnect, showSnapshot, stayDisconnected } = useConnections()
 const socketState = computed(() => states.get(site?.index))
+const live = computed(() => ['live', 'limited'].includes(socketState.value))
 const canUseRange = computed(() => HOURS.filter(hours => hours <= 24 || site?.config?.authorization === true))
 const online = computed(() => server.value ? isOnline(server.value, now.value) : false)
 const names = computed(() => site?.config ?? {})
-const currentProbes = computed(() => server.value ? probeRows(server.value, names.value, t('timeout'), locale.value, true) : [])
+const switches = computed(() => ({ ...site?.config, ...server.value?.sysConfig, ...site?.list?.sysConfig }))
+const period = computed(() => {
+  const end = realtime.value ? Math.max(now.value, historyEnd.value, liveRows.value.at(-1)?.timestamp ?? 0) : historyEnd.value
+  return { end, start: end - range.value * 3_600_000 }
+})
+const points = computed(() => mergeReadings(history.value, realtime.value ? liveRows.value : [], period.value.start, period.value.end))
+const gap = computed(() => {
+  const configured = number(switches.value.long_history_points)
+  const count = [60, 120, 180, 240].includes(configured) ? configured : 120
+  return range.value <= 1 ? OFFLINE_AFTER_MS : Math.max(OFFLINE_AFTER_MS, range.value * 3_600_000 / count * 1.9)
+})
+const pendingReports = []
 let currentRequest
 let historyRequest
 let offlineTimer
+let liveTimer
 let booted = false
 let closed = false
 
-function clockLabel(hours) {
-  if (hours === 0.167) return t('tenMinutes')
-  if (hours === 0.5) return t('thirtyMinutes')
-  return hours >= 24 ? t('days', { days: hours / 24 }) : t('hours', { hours })
+watchPostEffect(() => {
+  const target = dialog.value
+  if (!target || target.open === props.visible) return
+  if (props.visible) target.showModal()
+  else target.close()
+})
+
+function closeOnEscape(event) {
+  if (event.key !== 'Escape' || event.defaultPrevented || event.repeat || !dialog.value?.open || timeoutSite.value) return
+  event.preventDefault()
+  emit('close')
 }
 
-function historyRow(reading, timestamp) {
-  return { ...reading, timestamp }
+function clockLabel(hours) {
+  if (hours === REALTIME_HOURS) return t('tenMinutes')
+  if (hours === 0.5) return t('thirtyMinutes')
+  return hours >= 24 ? t('days', { days: hours / 24 }) : t('hours', { hours })
 }
 
 function updateClock() {
   clearTimeout(offlineTimer)
   now.value = Date.now()
-  const last = epochMillis(server.value?.last_updated)
-  const pending = last === null ? 0 : last + OFFLINE_AFTER_MS - now.value
-  if (!document.hidden && pending > 0) offlineTimer = setTimeout(updateClock, Math.min(pending, 2_147_483_647))
+  if (document.hidden) return
+  const last = reportTimestamp(server.value)
+  const midnight = new Date(now.value)
+  midnight.setHours(24, 0, 0, 0)
+  const offlineAt = last === null ? 0 : last + OFFLINE_AFTER_MS
+  const boot = epochMillis(server.value?.boot_time)
+  const uptimeMinute = boot !== null && now.value >= boot && live.value
+    ? now.value + 60_000 - (now.value - boot) % 60_000 : Infinity
+  const next = offlineAt > now.value ? Math.min(offlineAt, uptimeMinute, midnight.getTime()) : midnight.getTime()
+  offlineTimer = setTimeout(updateClock, next - now.value)
+}
+watch(live, updateClock)
+
+function flushReports() {
+  clearTimeout(liveTimer)
+  liveTimer = undefined
+  const current = server.value
+  if (!current || document.hidden || !pendingReports.length) return
+  let latest = current
+  const rows = []
+  for (const [update, stamp] of pendingReports.splice(0)) {
+    const patch = latestReportPatch(latest, update, stamp)
+    if (patch) latest = { ...latest, ...patch }
+    rows.push(...reportRows(update, stamp))
+  }
+  server.value = latest
+  liveRows.value = mergeReadings(liveRows.value, rows, Date.now() - REALTIME_HOURS * 3_600_000, Infinity).slice(-chartPointLimit)
+  updateClock()
 }
 
-const batch = createBatchBuffer(items => {
-  if (!server.value || !items.length) return
-  const patch = items[0].patch
-  server.value = { ...server.value, ...patch }
+function receiveUpdates(updates, messageTimestamp) {
+  if (closed || document.hidden || !Array.isArray(updates)) return
+  for (const update of updates) {
+    if (String(update?.serverId ?? '') === id) pendingReports.push([update, messageTimestamp])
+  }
+  if (pendingReports.length > chartPointLimit) pendingReports.splice(0, pendingReports.length - chartPointLimit)
+  if (pendingReports.length && server.value) liveTimer ??= setTimeout(flushReports, 1000)
+}
+
+function mergeOverviewSnapshot() {
+  const snapshot = overviewRow.value
+  if (!snapshot || !server.value) return
+  const rowTime = epochMillis(snapshot.sample_timestamp ?? snapshot.timestamp) ?? reportTimestamp(snapshot) ?? 0
+  const detailTime = epochMillis(server.value.sample_timestamp ?? server.value.timestamp) ?? reportTimestamp(server.value) ?? 0
+  if (rowTime > detailTime) server.value = { ...server.value, ...snapshot }
+}
+
+watch(() => site?.listInFlight, (value, previous) => {
+  if (!props.shared || value || !previous || site.listError) return
+  mergeOverviewSnapshot()
+  receiveUpdates(site.list?.latestReportUpdates)
   updateClock()
-  const timestamp = patch.sample_timestamp
-  const cutoff = timestamp - range.value * 3_600_000
-  const keep = history.value.filter(row => row.timestamp >= cutoff && row.timestamp !== timestamp)
-  history.value = [...keep, historyRow(server.value, timestamp)].slice(-600)
 })
 
 function subscribe(userInitiated = false) {
   if (!site || !server.value || closed) return
-  connect(site, id, [], (updates, messageTimestamp) => {
-    for (const update of updates) {
-      if (String(update?.serverId ?? '') === id) batch.add(site, server.value, update, messageTimestamp)
-    }
-  }, userInitiated)
+  if (props.shared) {
+    if (userInitiated) emit('resume-shared', site)
+  } else {
+    connect(site, id, [], receiveUpdates, userInitiated)
+  }
 }
 
 async function loadCurrent() {
@@ -86,13 +159,17 @@ async function loadCurrent() {
     const result = await site.api.server(id, request.signal)
     if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('Invalid server response')
     if (closed) return
-    server.value = result
+    if (!server.value || (reportTimestamp(result) ?? 0) >= (reportTimestamp(server.value) ?? 0)) server.value = result
+    if (props.shared) mergeOverviewSnapshot()
+    receiveUpdates(result.latestReportUpdates)
+    flushReports()
     updateClock()
     currentError.value = ''
     subscribe()
+    if (!props.shared) showSnapshot()
   } catch (error) {
     if (!request.signal.aborted && !closed) {
-      states.delete(site.index)
+      if (!props.shared) states.delete(site.index)
       currentError.value = error.message
       if (!startup.ready) startup.error = error
     }
@@ -104,6 +181,7 @@ async function loadCurrent() {
 async function loadHistory(hours) {
   if (!site || closed || !canUseRange.value.includes(hours)) return
   range.value = hours
+  historyEnd.value = Date.now()
   historyRequest?.abort()
   const request = new AbortController()
   historyRequest = request
@@ -114,9 +192,9 @@ async function loadHistory(hours) {
     if (request.signal.aborted) return
     if (!Array.isArray(rows)) throw new Error('Invalid history response')
     history.value = rows.flatMap(row => {
-      const timestamp = epochMillis(row.timestamp)
-      return timestamp === null ? [] : [historyRow(row, timestamp)]
-    }).sort((left, right) => left.timestamp - right.timestamp)
+      const timestamp = epochMillis(row?.timestamp)
+      return timestamp === null ? [] : [{ ...row, timestamp }]
+    })
   } catch (error) {
     if (!request.signal.aborted) {
       history.value = []
@@ -130,7 +208,7 @@ async function loadHistory(hours) {
   }
 }
 
-async function activate() {
+function activate() {
   if (!site?.config) {
     currentError.value = site?.configError?.message || t('loadError')
     if (!startup.ready) startup.error = site?.configError || new Error(currentError.value)
@@ -140,25 +218,28 @@ async function activate() {
     login(site.base)
     return
   }
-  prepare(site)
-  const current = loadCurrent()
+  if (!props.shared) prepare(site)
+  void loadCurrent()
   if (!booted) {
     booted = true
-    await loadHistory(0.167)
+    void loadHistory(REALTIME_HOURS)
   }
-  await current
-  if (!closed && server.value) showSnapshot()
 }
 
 function suspend() {
   clearTimeout(offlineTimer)
-  batch.clear()
-  disconnect()
+  clearTimeout(liveTimer)
+  liveTimer = undefined
+  pendingReports.length = 0
+  if (!props.shared) disconnect()
 }
 
-usePageActivity({ start: activate, resume: activate, suspend })
-onUnmounted(() => {
+usePageActivity({ start: activate, resume: () => props.shared ? updateClock() : activate(), suspend })
+onMounted(() => document.addEventListener('keydown', closeOnEscape))
+onBeforeUnmount(() => {
   closed = true
+  document.removeEventListener('keydown', closeOnEscape)
+  dialog.value?.close()
   currentRequest?.abort()
   historyRequest?.abort()
 })
@@ -201,12 +282,22 @@ function fieldValue(key, value) {
 const fieldSets = computed(() => {
   const data = server.value
   if (!data) return []
+  const hiddenFields = new Set([
+    ...(switches.value.show_tf === false ? [
+      'net_rx', 'net_tx', 'net_rx_monthly', 'net_tx_monthly', 'rx_correction', 'tx_correction',
+      'traffic_limit', 'traffic_calc_type', 'reset_day', 'traffic_alert_percent', 'traffic_alert_state'
+    ] : []),
+    ...(switches.value.show_price === false ? ['price', 'currency', 'billing_cycle'] : []),
+    ...(switches.value.show_expire === false ? ['expire_date', 'auto_renewal'] : [])
+  ])
   const result = Object.entries(groups).map(([name, keys]) => [name, keys
-    .filter(key => Object.hasOwn(data, key))
+    .filter(key => !hiddenFields.has(key) && Object.hasOwn(data, key))
     .map(key => [key, t(key === 'arch' ? 'architecture' : key === 'ip_v4' ? 'IPv4' : key === 'ip_v6' ? 'IPv6' : key), fieldValue(key, data[key])])])
   if (data.sysConfig) result.find(([name]) => name === 'probe')[1].push(
     ...Object.entries(data.sysConfig).map(([key, value]) => ['sysConfig.' + key, t(key), fieldValue(key, value)])
   )
+  const targets = PROBES.flatMap(probe => data[probe[1]] ? [[probe[1], probeName(probe, names.value, locale.value), fieldValue(probe[1], data[probe[1]])]] : [])
+  if (targets.length) result.push(['target', targets])
   if (data.disk && typeof data.disk === 'object') {
     result.push(['io', Object.entries(data.disk).map(([key, value]) => ['disk.' + key, t(key), fieldValue(key, value)])])
   }
@@ -223,116 +314,117 @@ const fieldSets = computed(() => {
   return result
 })
 
-function line(label, getValue, retainMissing = false) {
-  const values = history.value.map(row => {
-    const raw = getValue(row)
-    return [row.timestamp, number(raw), raw === null]
-  })
-  if (!retainMissing && !values.some(([, value, timeout]) => value !== null || timeout)) return null
-  return { label, points: values.map(([stamp, value]) => [stamp, value]), timedOut: !retainMissing && values.at(-1)?.[2] === true }
-}
-
 const charts = computed(() => {
+  const current = server.value ?? {}
+  const rows = points.value
+  const line = (label, read, options) => trendSeries(label, read, rows, current, options)
+  const field = (label, key) => line(t(label), row => row[key])
+  const capacity = key => row => percent(number(row[key + '_used']), number(row[key + '_total']))
+  const probeLines = prefix => PROBES.map(probe =>
+    line(probeName(probe, names.value, locale.value), row => row[prefix + probe[0]], { probe: true }))
+  const ioLines = [
+    ['read_bps'], ['write_bps'], ['read_iops', ' ops/s'], ['write_iops', ' ops/s'], ['await_ms', ' ms'], ['util', '%']
+  ].map(([key, unit]) => line(t(key), row => row.disk?.[key], { axis: unit ? 'right' : undefined, unit }))
+  const gpuById = new Map([...rows, current].flatMap(row =>
+    gpuDevices(row.gpu_info).map(gpu => [String(gpu.id), gpu.name])))
   const list = [
-    { title: t('hardware'), unit: '%', max: 100, series: [
-      line('CPU', row => row.cpu, true),
-      line(t('memory'), row => percent(number(row.ram_used), number(row.ram_total)), true),
-      line(t('swap'), row => number(row.swap_total) > 0 ? percent(number(row.swap_used), number(row.swap_total)) : undefined),
-      line(t('disk'), row => number(row.disk_total) > 0 ? percent(number(row.disk_used), number(row.disk_total)) : undefined)
-    ] },
-    { title: t('speed'), unit: 'B/s', series: [
-      line(t('up'), row => row.net_out_speed), line(t('down'), row => row.net_in_speed)
-    ] },
-    ...[['delay', 'ping_', ' ms'], ['loss', 'loss_', '%']].map(([label, prefix, unit]) => ({
-      title: t(label), unit, series: PROBES.map(probe => {
-        const [key] = probe
-        return line(probeName(probe, names.value, locale.value), row => row[prefix + key])
-      })
-    })),
-    { title: t('io'), unit: 'B/s', series: [
-      line(t('read_bps'), row => row.disk?.read_bps),
-      line(t('write_bps'), row => row.disk?.write_bps)
-    ] },
-    { title: 'GPU', unit: '%', max: 100, series: gpuDevices(server.value?.gpu_info).map(({ id, name }) =>
-      line(name || String(id), row => gpuDevices(row.gpu_info).find(gpu => gpu.id === id)?.info))
-    }
+    { key: 'cpu', title: t('cpu'), unit: '%', max: 100, series: [line('CPU', row => row.cpu)] },
+    { key: 'memory', title: t('memory'), unit: '%', max: 100, series: [line(t('memory'), capacity('ram')), line(t('swap'), capacity('swap'))] },
+    { key: 'network', title: t('speed'), unit: 'B/s', series: [field('up', 'net_out_speed'), field('down', 'net_in_speed')] },
+    { key: 'io', title: t('io'), unit: 'B/s', optional: true, series: ioLines },
+    { key: 'delay', title: t('delay'), unit: ' ms', series: probeLines('ping_') },
+    { key: 'loss', title: t('loss'), unit: '%', max: 100, series: probeLines('loss_') },
+    { key: 'process', title: t('processCount'), integer: true, series: [field('processes', 'processes')] },
+    { key: 'connection', title: t('connectionCount'), integer: true, series: [field('TCP', 'tcp_conn'), field('UDP', 'udp_conn')] },
+    { key: 'disk', title: t('disk'), unit: '%', max: 100, optional: true, series: [line(t('disk'), capacity('disk'))] },
+    { key: 'load', title: t('load_avg'), optional: true, series: [1, 5, 15].map((minutes, index) =>
+      line(t('minutes', { minutes }), row => String(row.load_avg ?? row.load ?? '').trim().split(/[\s,]+/)[index])) },
+    { key: 'gpu', title: 'GPU', unit: '%', max: 100, optional: true, series: [...gpuById].map(([id, name]) =>
+      line(name || id, row => gpuDevices(row.gpu_info).find(gpu => String(gpu.id) === id)?.info)) }
   ]
-  return list.map(chart => ({ ...chart, series: chart.series.filter(Boolean) })).filter(chart => chart.series.length)
+  return list.map(chart => ({ ...chart, series: chart.series.filter(line => line.current !== undefined || line.points.length) }))
+    .filter(chart => !chart.optional || chart.series.length)
 })
 </script>
 
 <template>
-  <p v-if="currentError" class="aqua-state" role="alert">{{ t('loadError') }} · {{ t(currentError) }}</p>
-  <p v-else-if="!server" class="aqua-state" role="status">{{ t('loading') }}</p>
-  <p v-if="site?.config && !canRead(site)" class="aqua-state">{{ t('loginRequired') }} <a v-if="themeOptions.show_admin_link" :href="adminUrl(site.base)">{{ t('admin') }}</a></p>
-  <template v-if="server">
-    <div class="aqua-page-header aqua-detail-header">
-      <div>
-        <div class="aqua-detail-name">
-          <h1>{{ server.name || id }}</h1>
-          <span class="aqua-status"><i class="aqua-lamp" :class="{ 'is-offline': !online }"></i>{{ t(online ? 'online' : 'offline') }}</span>
-        </div>
-        <p class="aqua-detail-subtitle">{{ [server.arch, server.os, server.region].filter(Boolean).join(' · ') }}</p>
-      </div>
-      <div class="aqua-page-controls">
-        <button class="aqua-button aqua-sidebar-toggle" type="button" aria-controls="aqua-server-sidebar"
-          :aria-expanded="sidebarVisible" @click="$emit('toggle-sidebar')"
+  <dialog ref="dialog" class="aqua-detail-window" aria-labelledby="aqua-detail-title" closedby="none" @cancel.prevent>
+    <header class="aqua-detail-header">
+      <button type="button" class="aqua-detail-close" autofocus :aria-label="t('closeDetails')" :title="t('closeDetails')" @click="emit('close')"></button>
+      <h1 id="aqua-detail-title">{{ server?.name || overviewRow?.name || id }}</h1>
+      <div v-if="shared" class="aqua-detail-navigation">
+        <button class="aqua-button aqua-detail-desktop-nav" type="button" aria-controls="aqua-server-sidebar"
+          :aria-expanded="sidebarVisible" @click="emit('toggle-sidebar')"
         >{{ t(sidebarVisible ? 'hideSidebar' : 'showSidebar') }}</button>
-        <RouterLink class="aqua-button" :to="{ name: 'dashboard' }">{{ t('back') }}</RouterLink>
+        <button class="aqua-button aqua-detail-mobile-nav" type="button" aria-controls="aqua-server-sidebar"
+          :aria-expanded="navigationOpen" @click="navigationOpen = !navigationOpen"
+        >{{ t('overview') }}</button>
       </div>
-    </div>
-    <LiveStatus :state="socketState" @resume="subscribe(true)" />
-    <LiveTimeoutDialog v-if="socketState === 'paused'" :minutes="Number(site.config.frontend_ws_timeout_minutes)"
-      @resume="subscribe(true)" @stay-disconnected="stayDisconnected(site)"
-    />
-    <section class="aqua-panel aqua-history">
-      <div class="aqua-panel-heading">
-        <h2>{{ t('history') }}</h2>
-        <label class="aqua-range-label">{{ t('range') }}
-          <select class="aqua-range" :value="range" @change="loadHistory(Number($event.target.value))">
-            <option v-for="hours of canUseRange" :key="hours" :value="hours">{{ clockLabel(hours) }}</option>
-          </select>
-        </label>
-      </div>
-      <p v-if="fetchingHistory" class="aqua-state" role="status">{{ t('loading') }}</p>
-      <p v-else-if="historyError" class="aqua-state" role="alert">{{ t('loadError') }} · {{ t(historyError) }}</p>
-      <div v-else class="aqua-history-charts">
-        <MetricsChart v-for="chart of charts" :key="chart.title" v-bind="chart" />
-      </div>
-    </section>
-    <div class="aqua-field-panels">
-      <section v-if="currentProbes.length" class="aqua-panel aqua-section aqua-wide">
-        <h2>{{ t('delay') }} / {{ t('loss') }}</h2>
-        <div class="aqua-probes">
-          <div class="aqua-probe-row aqua-probe-labels"><span>{{ t('line') }}</span><span>{{ t('target') }}</span><span>{{ t('delay') }}</span><span>{{ t('loss') }}</span></div>
-          <div v-for="row of currentProbes" :key="row.id" class="aqua-probe-row">
-            <span>{{ row.name }}</span><span>{{ row.address || '—' }}</span>
-            <span :class="{ 'aqua-timeout': row.delayTimeout }">{{ row.delay || '—' }}</span>
-            <span :class="{ 'aqua-timeout': row.lossTimeout }">{{ row.lossRate || '—' }}</span>
-          </div>
-        </div>
-      </section>
-      <FieldPanel v-for="[name, rows] of fieldSets" :key="name" :title="t(name)" :rows="rows" />
-      <section v-if="Array.isArray(server.latestReportUpdates)" class="aqua-panel aqua-section aqua-wide">
-        <h2>{{ t('reports') }}</h2>
-        <div v-for="(report, index) of server.latestReportUpdates" :key="index" class="aqua-report">
-          <dl class="aqua-fields">
-            <div><dt>{{ t('id') }}</dt><dd>{{ report.serverId }}</dd></div>
-            <div><dt>{{ t('reportTs') }}</dt><dd>{{ timeLabel(report.reportTs) }}</dd></div>
-            <div><dt>{{ t('reportAge') }}</dt><dd>{{ format(report.reportAgeMs, ' ms') }}</dd></div>
-          </dl>
-          <div v-if="Array.isArray(report.samples)" class="aqua-sample-grid">
-            <div v-for="(sample, position) of report.samples" :key="position" class="aqua-sample">
-              <h3>{{ timeLabel(sample.ts) }}</h3>
-              <dl class="aqua-fields">
-                <div v-for="(value, key) in sample.data || sample.payload || sample.metrics || {}" :key="key">
-                  <dt>{{ t(key) }}</dt><dd>{{ fieldValue(key, value) }}</dd>
-                </div>
-              </dl>
+    </header>
+    <div class="aqua-detail-body">
+      <ServerSidebar v-if="shared" :class="{ 'aqua-detail-nav-desktop': sidebarVisible, 'aqua-detail-nav-mobile': navigationOpen }" @select="emit('select', $event)" />
+      <div class="aqua-detail-scroll">
+        <slot />
+        <LiveStatus v-if="!shared || socketState === 'stopped'" :state="socketState" @resume="subscribe(true)" />
+        <p v-if="currentError" class="aqua-state" role="alert">{{ t('loadError') }} · {{ t(currentError) }}</p>
+        <p v-else-if="!server" class="aqua-state" role="status">{{ t('loading') }}</p>
+        <p v-if="site?.config && !canRead(site)" class="aqua-state">
+          {{ t('loginRequired') }} <a v-if="themeOptions.show_admin_link" :href="adminUrl(site.base)">{{ t('admin') }}</a>
+        </p>
+        <template v-if="server">
+          <DetailSnapshot :server="server" :online="online" :now="now" :live="live" :switches="switches" />
+          <section class="aqua-detail-history" aria-labelledby="aqua-detail-history-title">
+            <div class="aqua-detail-history-bar">
+              <div class="aqua-detail-history-heading">
+                <h2 id="aqua-detail-history-title">{{ t('history') }}</h2>
+                <span v-if="!(live && online)" class="aqua-detail-last-report">{{ t('last_updated') }}</span>
+                <span v-else-if="realtime" class="aqua-status"><i class="aqua-lamp"></i>{{ t('live') }}</span>
+              </div>
+              <label class="aqua-range-label">{{ t('range') }}
+                <select class="aqua-button aqua-range" :value="range" @change="loadHistory(Number($event.target.value))">
+                  <option v-for="hours of canUseRange" :key="hours" :value="hours">{{ clockLabel(hours) }}</option>
+                </select>
+              </label>
             </div>
-          </div>
-        </div>
-      </section>
+            <p v-if="fetchingHistory" class="aqua-state" role="status">{{ t('loading') }}</p>
+            <p v-else-if="historyError" class="aqua-state" role="alert">{{ t('loadError') }} · {{ t(historyError) }}</p>
+            <div v-else class="aqua-history-charts">
+              <MetricsChart v-for="{ key, title, unit, max, integer, series } of charts" :key="key" :data-metric="key"
+                :title="title" :unit="unit" :max="max" :integer="integer" :series="series" :period="period" :gap="gap"
+              />
+            </div>
+          </section>
+          <details class="aqua-panel aqua-detail-fields" @toggle="fieldsOpen = $event.target.open">
+            <summary>{{ t('moreFields') }}</summary>
+            <div v-if="fieldsOpen" class="aqua-field-panels">
+              <FieldPanel v-for="[name, rows] of fieldSets" :key="name" :title="t(name)" :rows="rows" />
+              <section v-if="Array.isArray(server.latestReportUpdates) && server.latestReportUpdates.length" class="aqua-panel aqua-section aqua-wide">
+                <h2>{{ t('reports') }}</h2>
+                <div v-for="(report, index) of server.latestReportUpdates" :key="index" class="aqua-report">
+                  <dl class="aqua-fields">
+                    <div><dt>{{ t('id') }}</dt><dd>{{ report.serverId }}</dd></div>
+                    <div><dt>{{ t('reportTs') }}</dt><dd>{{ timeLabel(report.reportTs) }}</dd></div>
+                    <div><dt>{{ t('reportAge') }}</dt><dd>{{ format(report.reportAgeMs, ' ms') }}</dd></div>
+                  </dl>
+                  <div v-if="Array.isArray(report.samples) && report.samples.length" class="aqua-sample-grid">
+                    <div v-for="(sample, position) of report.samples" :key="position" class="aqua-sample aqua-panel">
+                      <h3>{{ timeLabel(sample.ts) }}</h3>
+                      <dl class="aqua-fields">
+                        <div v-for="(value, key) in sample.data || sample.payload || sample.metrics || {}" :key="key">
+                          <dt>{{ t(key) }}</dt><dd>{{ fieldValue(key, value) }}</dd>
+                        </div>
+                      </dl>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </details>
+        </template>
+      </div>
     </div>
-  </template>
+  </dialog>
+  <LiveTimeoutDialog v-if="!shared && socketState === 'paused'" :minutes="Number(site.config.frontend_ws_timeout_minutes)"
+    @resume="subscribe(true)" @stay-disconnected="stayDisconnected(site)"
+  />
 </template>

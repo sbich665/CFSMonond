@@ -1,89 +1,191 @@
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { bytes, format } from '../utils/metrics.js'
+import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
+import { trendTicks } from '../utils/detailTrends.js'
+import { bytes, format, timeLabel } from '../utils/metrics.js'
 import { useLabels } from '../utils/i18n.js'
 
 const props = defineProps({
   title: { type: String, required: true },
   series: { type: Array, required: true },
+  period: { type: Object, required: true },
+  gap: { type: Number, required: true },
   unit: { type: String, default: '' },
-  max: { type: Number, default: null }
+  max: { type: Number, default: null },
+  integer: Boolean
 })
-const { t } = useLabels()
-const canvas = ref(null)
-const colors = ['#1777e7', '#07867d', '#b8651a', '#9552c5', '#d24859', '#116eae', '#6c801d', '#9e5b45']
-const points = computed(() => props.series.flatMap(line => line.points))
-const scale = computed(() => props.max ?? Math.max(1, ...points.value.map(point => point[1] ?? 0)))
-const domain = computed(() => {
-  const time = points.value.map(point => point[0])
-  return time.length ? [Math.min(...time), Math.max(...time)] : []
+const { t, locale } = useLabels()
+const canvas = useTemplateRef('canvas')
+const plotWidth = ref(0)
+const pointerTime = ref(null)
+const keyboardTime = ref(null)
+const activeTime = computed(() => pointerTime.value ?? keyboardTime.value)
+const colors = ['#157bdb', '#168b76', '#b96c17', '#8b55ba', '#c64866', '#17869f', '#687d26', '#926147']
+const left = computed(() => props.series.filter(line => line.axis !== 'right'))
+const right = computed(() => props.series.filter(line => line.axis === 'right'))
+const leftTicks = computed(() => trendTicks(left.value, props.max, props.integer))
+const rightTicks = computed(() => trendTicks(right.value))
+const sampleTimes = computed(() => [...new Set(props.series.flatMap(line => line.points.map(([time]) => time)))].sort((a, b) => a - b))
+const activeReadings = computed(() => props.series.flatMap((line, index) => {
+  const point = line.points.find(([time]) => time === activeTime.value)
+  return point ? [{ label: line.label, index, reading: valueLabel(point[1], line.unit) }] : []
+}))
+const timeTicks = computed(() => {
+  const { start, end } = props.period
+  const duration = end - start
+  const count = plotWidth.value < 270 ? 2 : plotWidth.value < 490 ? 3 : 5
+  const formatter = new Intl.DateTimeFormat(locale.value, {
+    ...(duration >= 43_200_000 ? { month: '2-digit', day: '2-digit' } : {}),
+    hour: '2-digit', minute: '2-digit', ...(duration <= 900_000 ? { second: '2-digit' } : {}),
+    hourCycle: 'h23'
+  })
+  return Array.from({ length: count }, (_, index) => {
+    const position = index / (count - 1)
+    return { position, label: formatter.format(start + position * duration) }
+  })
 })
-const endPoints = computed(() => domain.value.map(value => new Intl.DateTimeFormat(undefined, {
-  month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
-}).format(value)))
 let observer
 
-function tick(value) {
-  return props.unit === 'B/s' ? bytes(value, '/s') : format(value, props.unit)
+function valueLabel(value, unit = props.unit) {
+  if (value === null) return t('timeout')
+  if (value === undefined) return '—'
+  return unit === 'B/s' ? bytes(value, '/s') : format(value, unit)
+}
+
+function position(time) {
+  return (time - props.period.start) / (props.period.end - props.period.start)
 }
 
 function paint() {
   const target = canvas.value
-  if (!target || !domain.value.length) return
+  if (!target) return
   const { clientWidth: width, clientHeight: height } = target
   if (!width || !height) return
-  const ratio = Math.min(devicePixelRatio || 1, 2)
+  plotWidth.value = width
+  const ratio = Math.min(window.devicePixelRatio || 1, 2)
   target.width = Math.round(width * ratio)
   target.height = Math.round(height * ratio)
   const context = target.getContext('2d')
-  const [start, end] = domain.value
+  if (!context) return
+  const styles = getComputedStyle(target)
   context.scale(ratio, ratio)
-  context.lineWidth = 1.7
+  context.strokeStyle = styles.getPropertyValue('--aqua-line').trim()
+  context.lineWidth = .6
+  context.beginPath()
+  for (let index = 1; index < 4; index++) {
+    const y = height * index / 4
+    context.moveTo(0, y)
+    context.lineTo(width, y)
+  }
+  for (const { position } of timeTicks.value.slice(1, -1)) {
+    const x = position * width
+    context.moveTo(x, 0)
+    context.lineTo(x, height)
+  }
+  context.stroke()
   context.lineJoin = 'round'
+  context.lineCap = 'round'
   props.series.forEach((line, index) => {
+    const color = colors[index % colors.length]
+    const top = (line.axis === 'right' ? rightTicks.value : leftTicks.value)[0]
+    context.lineWidth = 1.8
+    context.strokeStyle = color
+    context.setLineDash(line.axis === 'right' ? [4, 3] : [])
     context.beginPath()
-    let pen = false
-    for (const [timestamp, value] of line.points) {
+    let previous = null
+    for (const [time, value] of line.points) {
       if (value === null) {
-        pen = false
+        previous = null
         continue
       }
-      const x = 1 + (width - 2) * (end === start ? 0.5 : (timestamp - start) / (end - start))
-      const y = height - 2 - (height - 4) * Math.min(1, Math.max(0, value / scale.value))
-      if (!pen) context.moveTo(x, y)
-      else context.lineTo(x, y)
-      context.lineTo(x + 0.01, y)
-      pen = true
+      const x = 2 + (width - 4) * position(time)
+      const y = height - 2 - (height - 4) * Math.max(0, Math.min(value / top, 1))
+      if (previous === null || time - previous > props.gap) {
+        context.moveTo(x, y)
+        context.lineTo(x + .12, y)
+      } else {
+        context.lineTo(x, y)
+      }
+      previous = time
     }
-    context.strokeStyle = colors[index % colors.length]
     context.stroke()
   })
+  if (activeTime.value !== null) {
+    const x = 2 + (width - 4) * position(activeTime.value)
+    context.strokeStyle = styles.getPropertyValue('--aqua-muted').trim()
+    context.lineWidth = 1
+    context.setLineDash([3, 3])
+    context.beginPath()
+    context.moveTo(x, 0)
+    context.lineTo(x, height)
+    context.stroke()
+  }
 }
 
+function seek(event) {
+  if (!sampleTimes.value.length) return
+  const bounds = canvas.value.getBoundingClientRect()
+  const target = props.period.start + (props.period.end - props.period.start) * (event.clientX - bounds.left) / bounds.width
+  pointerTime.value = sampleTimes.value.reduce((nearest, time) =>
+    Math.abs(time - target) < Math.abs(nearest - target) ? time : nearest)
+}
+
+function moveBy(direction) {
+  const times = sampleTimes.value
+  const next = times.indexOf(activeTime.value) + direction
+  pointerTime.value = null
+  keyboardTime.value = times[Math.max(0, Math.min(times.length - 1, next))] ?? null
+}
+
+watch(sampleTimes, times => {
+  if (pointerTime.value !== null && !times.includes(pointerTime.value)) pointerTime.value = null
+  if (keyboardTime.value !== null && !times.includes(keyboardTime.value)) keyboardTime.value = times.at(-1) ?? null
+})
+watch([() => props.series, () => props.period, () => props.gap, activeTime], paint, { flush: 'post' })
 onMounted(() => {
   observer = new ResizeObserver(paint)
   observer.observe(canvas.value)
-  paint()
 })
-watch(() => props.series, async () => { await nextTick(); paint() })
-onUnmounted(() => observer?.disconnect())
+onUnmounted(() => observer.disconnect())
 </script>
 
 <template>
-  <div class="aqua-chart-panel">
+  <article class="aqua-panel aqua-chart-panel">
     <h3>{{ title }}</h3>
-    <div class="aqua-chart-legend">
-      <span v-for="(line, index) of series" :key="line.label">
-        <i :style="{ background: colors[index % colors.length] }"></i>{{ line.label }}{{ line.timedOut ? ' · ' + t('timeout') : '' }}
-      </span>
-    </div>
-    <div v-show="points.length" class="aqua-chart">
-      <div class="aqua-y-axis">
-        <span v-for="value of [scale, scale / 2, 0]" :key="value" :title="tick(value)">{{ tick(value) }}</span>
+    <ul class="aqua-chart-legend">
+      <li v-for="(line, index) of series" :key="index">
+        <i :style="{ backgroundColor: colors[index % colors.length] }" aria-hidden="true"></i>
+        <span>{{ line.label }}</span><strong>{{ valueLabel(line.current, line.unit) }}</strong>
+      </li>
+    </ul>
+    <div class="aqua-chart" :class="{ 'has-right-axis': right.length }">
+      <div class="aqua-y-axis" aria-hidden="true">
+        <span v-for="(value, index) of leftTicks" :key="index" :style="{ top: index * 25 + '%' }">{{ valueLabel(value) }}</span>
       </div>
-      <canvas ref="canvas" class="aqua-trend" role="img" :aria-label="title"></canvas>
-      <div class="aqua-x-axis"><span v-for="(point, index) of endPoints" :key="index">{{ point }}</span></div>
+      <div class="aqua-chart-plot">
+        <canvas ref="canvas" class="aqua-trend" role="img" :aria-label="title"
+          :tabindex="sampleTimes.length ? 0 : undefined"
+          @pointermove="seek" @pointerdown="seek" @pointerleave="pointerTime = null"
+          @focus="keyboardTime = sampleTimes.at(-1) ?? null" @blur="keyboardTime = null"
+          @keydown.left.prevent="moveBy(-1)" @keydown.right.prevent="moveBy(1)"
+        ></canvas>
+        <p v-if="!sampleTimes.length" class="aqua-chart-empty">{{ t('emptyHistory') }}</p>
+        <div v-if="activeReadings.length" class="aqua-chart-tooltip" :class="{ 'is-left': position(activeTime) > .5 }"
+          aria-live="polite"
+        >
+          <time :datetime="new Date(activeTime).toISOString()">{{ timeLabel(activeTime) }}</time>
+          <dl>
+            <div v-for="{ label, index, reading } of activeReadings" :key="index">
+              <dt>{{ label }}</dt><dd>{{ reading }}</dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+      <div v-if="right.length" class="aqua-y-axis aqua-y-axis-right" aria-hidden="true">
+        <span v-for="(value, index) of rightTicks" :key="index" :style="{ top: index * 25 + '%' }">{{ valueLabel(value, '') }}</span>
+      </div>
+      <div class="aqua-x-axis" aria-hidden="true">
+        <span v-for="{ label, position } of timeTicks" :key="position" :style="{ left: position * 100 + '%' }">{{ label }}</span>
+      </div>
     </div>
-    <p v-if="!points.length" class="aqua-detail-subtitle">{{ t('emptyHistory') }}</p>
-  </div>
+  </article>
 </template>

@@ -1,8 +1,7 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue'
+import { computed, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { version as themeVersion } from '../package.json'
-import ServerSidebar from './components/ServerSidebar.vue'
 import SiteMenu from './components/SiteMenu.vue'
 import ThemeSettings from './components/ThemeSettings.vue'
 import TurnstileGate from './components/TurnstileGate.vue'
@@ -10,6 +9,7 @@ import { useMonitor } from './composables/useMonitor.js'
 import { useThemeSettings } from './composables/useThemeSettings.js'
 import { adminUrl } from './utils/config.js'
 import { useLabels } from './utils/i18n.js'
+import { ID_LIMIT, subscribedIds } from './utils/live.js'
 
 const emit = defineEmits(['loading-change', 'startup-error'])
 const { runtime, sites, startup, showConnectionScreen, challenges, themeOptions, overviewFilters, bootstrap } = useMonitor()
@@ -26,6 +26,35 @@ const primary = computed(() => sites[0])
 const siteName = computed(() => primary.value.config?.site_title || runtime.title || new URL(primary.value.base).hostname)
 const authorized = computed(() => primary.value.config?.authorization === true)
 const challenge = computed(() => challenges.value[0])
+const overviewRoute = shallowRef(null)
+const shareOverview = ref(false)
+const dashboard = useTemplateRef('dashboard')
+const detail = useTemplateRef('detail')
+const detailOpen = computed(() => route.name === 'server')
+const detailSiteIndex = computed(() => Number(route.query.site ?? 0))
+const showStartup = computed(() => !startup.ready || showConnectionScreen.value)
+const backgroundRoute = computed(() => detailOpen.value
+  ? (shareOverview.value ? overviewRoute.value : null)
+  : router.currentRoute.value)
+
+watch(router.currentRoute, current => {
+  shareOverview.value = false
+  if (current.name === 'dashboard') overviewRoute.value = current
+  if (current.name === 'server' && dashboard.value && overviewRoute.value) {
+    const siteIndex = Number(current.query.site ?? 0)
+    const rows = sites[siteIndex]?.list?.servers ?? []
+    shareOverview.value = subscribedIds(rows).slice(0, ID_LIMIT).includes(String(current.params.id))
+  }
+}, { immediate: true })
+
+function forwardReport(site, updates, timestamp) {
+  if (shareOverview.value && detailSiteIndex.value === site.index) detail.value?.receiveUpdates(updates, timestamp)
+}
+
+function closeDetail() {
+  if (overviewRoute.value && window.history.state?.back === overviewRoute.value.fullPath) router.back()
+  else void router.replace({ name: 'dashboard' })
+}
 
 function changeSystem({ matches }) {
   systemDark.value = matches
@@ -40,7 +69,7 @@ function toggleSidebar() {
 function selectServers(filter) {
   overviewFilters.server_group = filter?.field === 'server_group' ? filter.name : null
   overviewFilters.region = filter?.field === 'region' ? filter.name : null
-  void router.push({ name: 'dashboard' })
+  closeDetail()
 }
 
 watchEffect(() => {
@@ -90,19 +119,26 @@ onUnmounted(() => media.removeEventListener('change', changeSystem))
       >{{ t('settings') }}</button>
     </header>
     <ThemeSettings v-if="authorized" v-show="settingsOpen" :settings="settings" />
-    <Teleport to="#aqua-startup-gate" :disabled="startup.ready && !showConnectionScreen">
-      <TurnstileGate v-if="challenge" :key="challenge.base" :challenge="challenge" />
+    <Teleport to="#aqua-startup-gate" :disabled="!showStartup">
+      <TurnstileGate v-if="challenge && (showStartup || !detailOpen)" :key="challenge.base" :challenge="challenge" />
     </Teleport>
-    <RouterView v-if="configured" v-slot="{ Component, route }">
+    <RouterView v-if="configured && backgroundRoute" :route="backgroundRoute" v-slot="{ Component, route }">
       <div v-if="Component" class="aqua-layout">
-        <ServerSidebar v-if="route.name === 'server'" v-show="sidebarVisible" @select="selectServers" />
         <main class="aqua-main">
-          <component :is="Component" :key="route.fullPath"
-            v-bind="route.name === 'server' ? { sidebarVisible, onToggleSidebar: toggleSidebar } : {}"
+          <component :is="Component" :key="route.fullPath" ref="dashboard"
+            :forward-reports="detailOpen && shareOverview" @server-report="forwardReport"
           />
         </main>
       </div>
       <p v-else class="aqua-state" role="alert">{{ t('loadError') }} · {{ route.path }}</p>
+    </RouterView>
+    <RouterView v-if="configured && detailOpen" v-slot="{ Component, route }">
+      <component :is="Component" :key="route.fullPath" ref="detail" :shared="shareOverview"
+        :visible="!showStartup" :sidebar-visible="sidebarVisible" @toggle-sidebar="toggleSidebar"
+        @close="closeDetail" @select="selectServers" @resume-shared="dashboard?.resume($event)"
+      >
+        <TurnstileGate v-if="challenge && !showStartup" :key="challenge.base" :challenge="challenge" />
+      </component>
     </RouterView>
     <footer class="aqua-footer">
       <a
