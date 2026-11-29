@@ -179,15 +179,23 @@ export function capacityLabel(used, total, multiplier) {
   return (unit && capacity.endsWith(' ' + unit) ? amount : current) + ' / ' + capacity
 }
 
-function probeReading(value, unit, timeout) {
+const probeNumber = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+export function formatProbeValue(value, unit) {
+  return probeNumber.format(value) + unit
+}
+
+function probeReading(value, unit, timeout, precise) {
   if (value === null) return timeout
-  return Number.isFinite(value) ? format(value, unit) : ''
+  const reading = number(value)
+  if (reading === null) return ''
+  return precise ? formatProbeValue(reading, unit) : format(reading, unit)
 }
 
 function timedProbeSamples(samples) {
   if (!Array.isArray(samples)) return []
   return samples.flatMap(sample => {
-    const time = epochMillis(sample?.ts)
+    const time = epochMillis(sample?.ts ?? sample?.timestamp)
     return time === null ? [] : [{ time, sample }]
   }).sort((a, b) => a.time - b.time)
 }
@@ -213,17 +221,14 @@ export function probeWindows(ping, loss, window) {
   const delays = timedProbeSamples(ping)
   const losses = timedProbeSamples(loss)
   if (!delays.length && !losses.length) return null
-  const hours = number(window?.hours)
   const points = number(window?.points)
-  const interval = (hours > 0 ? hours : 2) * 3_600_000 / (points > 0 ? points : 20)
-  // Sampling keeps real report timestamps within each bucket. Allow that jitter,
-  // but leave a break when adjacent readings span more than two buckets.
-  const maxGap = 2 * interval
+  const configuredCount = Number.isInteger(points) && points > 0 ? points : 20
+  const bucketCount = Math.max(configuredCount, delays.length, losses.length)
   return new Map(PROBES.map(([id]) => [id, {
     delay: probeSeries(delays, id, Infinity),
     loss: probeSeries(losses, id, 100),
     disabled: disabledProbe(losses.at(-1)?.sample[id]),
-    maxGap
+    bucketCount
   }]))
 }
 
@@ -247,8 +252,8 @@ export function probeRows(server, config, timeout, locale, includeTargets = fals
     const lossAverage = history?.loss.average ?? null
     const delayValue = delayAverage ?? ping
     const lossValue = lossAverage ?? loss
-    const delay = probeReading(delayValue, ' ms', timeout)
-    const lossRate = probeReading(lossValue, '%', timeout)
+    const delay = probeReading(delayValue, ' ms', timeout, !includeTargets)
+    const lossRate = probeReading(lossValue, '%', timeout, !includeTargets)
     const address = server[target]
     if (!delay && !lossRate && !(includeTargets && address)) return []
     return [{
@@ -291,7 +296,15 @@ function overviewSortValue({ row, site }, order, now) {
 }
 
 export function sortOverviewEntries(entries, order, now) {
-  if (order === 'default') return entries
+  if (order === 'default') {
+    const online = []
+    const offline = []
+    for (const entry of entries) {
+      const group = isOnline(entry.row, now) ? online : offline
+      group.push(entry)
+    }
+    return online.concat(offline)
+  }
   const direction = order === 'expiry' ? 1 : -1
   return entries.map(entry => ({ entry, value: overviewSortValue(entry, order, now) }))
     .sort((a, b) => {

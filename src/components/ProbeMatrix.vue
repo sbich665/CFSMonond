@@ -26,6 +26,7 @@ const columns = computed(() => {
       rows: lane,
       trend: lane.some(row => row?.trend),
       averages: delayAveraged && lane.every(row => !row?.delay || row.delayAveraged || row.delayTimeout),
+      lossAverages: lossAveraged && lane.every(row => !row?.lossRate || row.lossAveraged || row.lossTimeout),
       delayReadings: delayAveraged ? columnReadings(lane, 'delay', 'delayTimeout') : undefined,
       lossReadings: lossAveraged ? columnReadings(lane, 'lossRate', 'lossTimeout') : undefined
     }
@@ -44,7 +45,7 @@ const columns = computed(() => {
           <th scope="col" class="aqua-path-delay" :class="{ 'is-average': column.averages }">
             <span class="aqua-path-reading">{{ t(column.averages ? 'avgDelay' : 'delay') }}</span>
           </th>
-          <th scope="col"><span class="aqua-path-reading">{{ t('loss') }}</span></th>
+          <th scope="col"><span class="aqua-path-reading" :title="column.lossAverages ? t('avgLoss') : undefined">{{ t(column.lossAverages ? 'avgLossShort' : 'loss') }}</span></th>
         </tr>
       </thead>
       <tbody>

@@ -151,7 +151,7 @@ test('incremental batches retain report fields and distinguish unavailable, time
   const rows = probeRows(patch, {}, '超时', 'zh')
   assert.equal(rows.length, 1)
   assert.equal(rows[0].delay, '超时')
-  assert.equal(rows[0].lossRate, '0%')
+  assert.equal(rows[0].lossRate, '0.00%')
   assert(!capacityRows({ swap_total: 0, swap_used: 0 }).some(row => row[0] === 'swap'))
   assert(capacityRows({ swap_total: 1024, swap_used: 0 }).some(row => row[0] === 'swap'))
   const quota = { traffic_limit: '1', traffic_calc_type: 'total', net_rx_monthly: 0 }
@@ -230,32 +230,32 @@ test('overview sorting uses visible billing metrics, fresh speeds and valid expi
   assert.deepEqual(ids('upload'), ['second', 'first', 'hidden', 'offline', 'unknown'])
   assert.deepEqual(ids('download'), ['first', 'second', 'hidden', 'offline', 'unknown'])
   assert.deepEqual(ids('expiry'), ['second', 'first', 'offline', 'hidden', 'unknown'])
-  assert.deepEqual(ids('default'), ['offline', 'hidden', 'first', 'second', 'unknown'])
+  assert.deepEqual(ids('default'), ['hidden', 'first', 'second', 'unknown', 'offline'])
 })
 
 test('overview probe windows keep real timestamps, gaps and zero readings', () => {
   const later = instant + 420_000
   const latest = instant + 720_000
   const windows = probeWindows([
-    { ts: latest, ct: 60, cu: 26, node_1: -1 },
+    { ts: latest, ct: 60.125, cu: 26, node_1: -1 },
     { ts: instant / 1000, ct: 0, cu: 25 },
-    { ts: later, ct: null },
+    { timestamp: later, ct: null },
     { ts: 'unreported', ct: 9999 }
   ], [
     { ts: instant, ct: 0 }, { ts: later, ct: 100, bd: 0 },
-    { ts: latest, ct: 20, cu: false, bd: 0, node_1: 101 }
+    { ts: latest, ct: 20.025, cu: false, bd: 0, node_1: 101 }
   ], { hours: 2, points: 20 })
   const rows = probeRows({ ping_ct: 8, loss_ct: 0, ping_cu: 30, ping_cm: 0, loss_cm: 0,
     ping_bd: 12, loss_node_1: false }, {}, 'Timeout', 'en', false, windows)
   assert.deepEqual(rows.map(row => row.id), ['ct', 'cm', 'bd'])
   const [ct, cm, bd] = rows
-  assert.equal(ct.delay, '30 ms')
-  assert.equal(ct.lossRate, '40%')
+  assert.equal(ct.delay, '30.06 ms')
+  assert.equal(ct.lossRate, '40.01%')
   assert.equal(ct.delayAveraged, true)
-  assert.deepEqual(ct.trend.delay.points, [{ time: instant, value: 0 }, { time: later, value: null }, { time: latest, value: 60 }])
-  assert.equal(ct.trend.maxGap, 720_000)
-  assert.deepEqual([cm.delay, cm.lossRate, cm.trend], ['0 ms', '0%', null])
-  assert.deepEqual([bd.delayAveraged, bd.lossAveraged, bd.lossRate], [false, true, '0%'])
+  assert.deepEqual(ct.trend.delay.points, [{ time: instant, value: 0 }, { time: later, value: null }, { time: latest, value: 60.125 }])
+  assert.equal(ct.trend.bucketCount, 20)
+  assert.deepEqual([cm.delay, cm.lossRate, cm.trend], ['0.00 ms', '0.00%', null])
+  assert.deepEqual([bd.delayAveraged, bd.lossAveraged, bd.lossRate], [false, true, '0.00%'])
   assert.equal(probeWindows([], [], {}), null)
   assert.equal(probeRows({ ping_cu: false, loss_cu: false }, {}, 'Timeout', 'en', false, windows).length, 2)
   assert.equal(probeRows({ ping_ct: 8, loss_ct: 0 }, {}, 'Timeout', 'en')[0].trend, null)

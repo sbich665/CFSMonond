@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch, onUnmounted } from 'vue'
+import { computed, ref, useTemplateRef, watch, watchPostEffect, onUnmounted } from 'vue'
 import LiveStatus from '../components/LiveStatus.vue'
 import LiveTimeoutDialog from '../components/LiveTimeoutDialog.vue'
 import OverviewSummary from '../components/OverviewSummary.vue'
@@ -32,6 +32,28 @@ const filtered = computed(() => {
   return sortOverviewEntries(matches, order, now.value)
 })
 const loading = computed(() => sites.some(site => Boolean(site.listInFlight)))
+const cardGrid = useTemplateRef('cardGrid')
+const firstCardKey = computed(() => {
+  const first = filtered.value[0]
+  return first ? first.site.index + ':' + first.row.id : null
+})
+
+watchPostEffect(onCleanup => {
+  // Inline-size containment disables row subgrid. Measure one of the equal-width cards instead.
+  if (firstCardKey.value === null) return
+  const grid = cardGrid.value
+  const card = grid?.firstElementChild
+  if (!card) return
+  let previousWidth
+  const observer = new ResizeObserver(([{ contentRect }]) => {
+    const width = contentRect.width
+    if (!width || width === previousWidth) return
+    previousWidth = width
+    grid.style.setProperty('--aqua-card-unit', width / 100 + 'px')
+  })
+  observer.observe(card)
+  onCleanup(() => observer.disconnect())
+})
 
 watch([serverGroups, serverRegions], ([groups, regions]) => {
   if (overviewFilters.server_group !== null && !groups.includes(overviewFilters.server_group)) overviewFilters.server_group = null
@@ -158,7 +180,7 @@ onUnmounted(() => { alive = false })
   />
   <p v-if="loading && !entries.length" class="aqua-state" role="status">{{ t('loading') }}</p>
   <p v-else-if="!filtered.length" class="aqua-empty">{{ t('empty') }}</p>
-  <div v-if="filtered.length" class="aqua-server-grid">
+  <div v-if="filtered.length" ref="cardGrid" class="aqua-server-grid">
     <ServerCard v-for="{ row, site } of filtered" :key="site.index + ':' + row.id" :row="row" :site="site" :now="now" />
   </div>
 </template>

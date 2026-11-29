@@ -84,7 +84,7 @@ const directions = computed(() => {
 })
 const hasNetwork = computed(() => Boolean(connections.value.length || boot.value || directions.value.length))
 const probeHistory = computed(() => switches.value.show_three_net_details === true
-  ? probeWindows(server.value.ping, server.value.loss, props.site.config?.latency_window)
+  ? probeWindows(server.value.ping, server.value.loss, switches.value.latency_window ?? props.site.config?.latency_window)
   : null)
 const paths = computed(() => switches.value.show_three_net_details === true
   ? probeRows(server.value, props.site.config, t('timeout'), locale.value, false, probeHistory.value)
