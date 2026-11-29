@@ -156,7 +156,7 @@ test('incremental batches retain report fields and distinguish unavailable, time
   const rows = probeRows(patch, {}, '超时', 'zh')
   assert.equal(rows.length, 1)
   assert.equal(rows[0].delay, '超时')
-  assert.equal(rows[0].lossRate, '0.00%')
+  assert.equal(rows[0].lossRate, '0%')
   assert(!capacityRows({ swap_total: 0, swap_used: 0 }).some(row => row[0] === 'swap'))
   assert(capacityRows({ swap_total: 1024, swap_used: 0 }).some(row => row[0] === 'swap'))
   const quota = { traffic_limit: '1', traffic_calc_type: 'total', net_rx_monthly: 0 }
@@ -260,8 +260,8 @@ test('overview probe windows keep real timestamps, gaps and zero readings', () =
   assert.equal(ct.delayFromWindow, true)
   assert.deepEqual(ct.trend.delay.points, [{ time: instant, value: 0 }, { time: later, value: null }, { time: latest, value: 60.125 }, { time: latest + 1, value: null }])
   assert.equal(ct.trend.bucketCount, 20)
-  assert.deepEqual([cm.delay, cm.lossRate, cm.trend], ['Timeout', '0.00%', null])
-  assert.deepEqual([bd.delayFromWindow, bd.lossAveraged, bd.delay, bd.lossRate], [false, true, '12.00 ms', '0.00%'])
+  assert.deepEqual([cm.delay, cm.lossRate, cm.trend], ['Timeout', '0%', null])
+  assert.deepEqual([bd.delayFromWindow, bd.lossAveraged, bd.delay, bd.lossRate], [false, true, '12 ms', '0%'])
   assert.equal(probeWindows([], [], {}), null)
   assert.equal(probeRows({ ping_cu: false, loss_cu: false }, {}, 'Timeout', 'en', false, windows).length, 2)
   assert.equal(probeRows({ ping_ct: 8, loss_ct: 0 }, {}, 'Timeout', 'en')[0].trend, null)
@@ -385,7 +385,7 @@ test('the shared loading screen waits for handshakes on entry, retry and timeout
   const showLoader = () => !monitor.startup.ready || monitor.showConnectionScreen.value
   const subscribe = (retry = false) => page.connect(site, 'sg-01', [], () => {}, retry)
 
-  page.prepare(site, 'sg-01')
+  page.prepare(site)
   subscribe()
   page.showSnapshot()
   t.mock.timers.tick(5000)
@@ -401,15 +401,46 @@ test('the shared loading screen waits for handshakes on entry, retry and timeout
   t.mock.timers.tick(60_000)
   assert.equal(page.timeoutSite.value, site)
   assert.equal(showLoader(), false)
-  page.stayDisconnected(site, 'sg-01')
+  page.stayDisconnected(site)
   subscribe()
   assert.equal(sockets.length, 2)
   assert.equal(showLoader(), false)
+  page.disconnect()
+  page.prepare(site)
+  page.connect(site, 'all', ['sg-01'], () => {})
+  assert.equal(sockets.length, 2)
+  assert.equal(page.states.get(site.index), 'stopped')
   subscribe(true)
   assert.equal(showLoader(), true)
   sockets[2].dispatchEvent(new Event('open'))
   assert.equal(showLoader(), false)
   page.disconnect()
+})
+
+test('a stalled handshake retries and a close at the connection deadline still prompts', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: instant })
+  const connections = []
+  const states = []
+  let prompts = 0
+  class Socket extends EventTarget {
+    constructor() { super(); connections.push(this) }
+    close() { this.closed = true; this.dispatchEvent(new Event('close')) }
+  }
+  const stop = openLive({
+    base, pageOrigin: base, Socket, scope: 'sg-01', timeoutMinutes: 1, jwt: () => '',
+    onBatch() {}, onStatus(state) { states.push(state) }, onTimeout() { prompts += 1 }
+  })
+  t.mock.timers.tick(15_000)
+  assert.equal(connections[0].closed, true)
+  assert.equal(states.at(-1), 'reconnecting')
+  t.mock.timers.tick(1000)
+  connections[1].dispatchEvent(new Event('open'))
+  t.mock.timers.setTime(Date.now() + 60_000)
+  connections[1].dispatchEvent(new Event('close'))
+  assert.equal(prompts, 1)
+  t.mock.timers.tick(60_000)
+  assert.equal(connections.length, 2)
+  stop()
 })
 
 test('WS backoff caps at 30 seconds and ten retries even after short-lived handshakes', t => {

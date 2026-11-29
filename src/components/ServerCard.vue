@@ -48,7 +48,7 @@ const metrics = computed(() => {
   return [{
     key: 'cpu', label: 'CPU', percent: nonNegative(data.cpu, 100),
     capacity: cores > 0 ? format(cores, ' ' + t('cores')) : ''
-  }, ...capacityRows(data).filter(([key]) => key !== 'traffic' || showTraffic.value).map(
+  }, ...capacityRows(data).filter(([key]) => key !== 'swap' && (key !== 'traffic' || showTraffic.value)).map(
     ([key, used, total, multiplier]) => {
       const current = nonNegative(used)
       const reading = key === 'traffic' ? trafficCapacity(current, total) : { capacity: capacityLabel(current, total, multiplier) }

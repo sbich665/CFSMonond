@@ -186,7 +186,7 @@ export function capacityLabel(used, total, multiplier) {
 const probeNumber = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 export function formatProbeValue(value, unit) {
-  return probeNumber.format(value) + unit
+  return Number.isInteger(value) ? format(value, unit) : probeNumber.format(value) + unit
 }
 
 function probeReading(value, unit, timeout, precise) {

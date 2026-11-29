@@ -140,7 +140,7 @@ async function activate() {
     login(site.base)
     return
   }
-  prepare(site, id)
+  prepare(site)
   const current = loadCurrent()
   if (!booted) {
     booted = true
@@ -283,7 +283,7 @@ const charts = computed(() => {
     </div>
     <LiveStatus :state="socketState" @resume="subscribe(true)" />
     <LiveTimeoutDialog v-if="socketState === 'paused'" :minutes="Number(site.config.frontend_ws_timeout_minutes)"
-      @resume="subscribe(true)" @stay-disconnected="stayDisconnected(site, id)"
+      @resume="subscribe(true)" @stay-disconnected="stayDisconnected(site)"
     />
     <section class="aqua-panel aqua-history">
       <div class="aqua-panel-heading">

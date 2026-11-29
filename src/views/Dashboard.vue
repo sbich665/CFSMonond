@@ -118,7 +118,7 @@ async function activate(refresh = false) {
     return
   }
   await Promise.all(readable.map(async site => {
-    prepare(site, 'all')
+    prepare(site)
     await list(site, refresh)
     if (!alive || document.hidden) return
     if (site.list) subscribe(site)
@@ -176,7 +176,7 @@ onUnmounted(() => { alive = false })
   </template>
   <LiveTimeoutDialog v-if="timeoutSite" :key="timeoutSite.index"
     :minutes="Number(timeoutSite.config.frontend_ws_timeout_minutes)" :source="sites.length > 1 ? timeoutSite.base : ''"
-    @resume="subscribe(timeoutSite, true)" @stay-disconnected="stayDisconnected(timeoutSite, 'all')"
+    @resume="subscribe(timeoutSite, true)" @stay-disconnected="stayDisconnected(timeoutSite)"
   />
   <p v-if="loading && !entries.length" class="aqua-state" role="status">{{ t('loading') }}</p>
   <p v-else-if="!filtered.length" class="aqua-empty">{{ t('empty') }}</p>

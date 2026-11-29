@@ -341,9 +341,8 @@ body {
   outline: 2px solid var(--aqua-blue);
   outline-offset: 2px;
 }
-#cfs-aqua :is(.aqua-summary-group, .aqua-summary-fields, .aqua-summary-fields > div) {
+#cfs-aqua :is(.aqua-summary-fields, .aqua-summary-fields > div) {
   display: flex;
-  flex: none;
   align-items: baseline;
   gap: var(--aqua-summary-gap);
 }
@@ -354,13 +353,9 @@ body {
   font-size: clamp(.62rem, .43rem + .23cqi, .75rem);
   padding-inline: calc(var(--aqua-gutter) / 1.6);
 }
-#cfs-aqua [data-summary="onlineNodes"] :is(.aqua-summary-group, .aqua-summary-fields) { flex: 1 0 auto; }
-#cfs-aqua [data-summary="onlineNodes"] .aqua-summary-fields { justify-content: space-between; }
-#cfs-aqua :is([data-summary-group="peakRate"], [data-summary-group="periodTraffic"]) {
-  margin-inline-start: auto;
-}
-#cfs-aqua .aqua-summary-caption { font-size: 1em; font-weight: 600; }
-#cfs-aqua .aqua-summary-fields > div { gap: clamp(.16em, .08em + .11cqi, .3em); }
+#cfs-aqua .aqua-summary-fields { flex: 1 0 auto; justify-content: space-between; }
+#cfs-aqua .aqua-summary-slash { color: var(--aqua-muted); font-weight: 400; }
+#cfs-aqua .aqua-summary-fields > div { flex: none; gap: clamp(.16em, .08em + .11cqi, .3em); }
 #cfs-aqua [data-summary="trafficSummary"] .aqua-summary-fields > div { gap: clamp(.13em, .07em + .06cqi, .24em); }
 #cfs-aqua [data-summary="onlineNodes"] .aqua-summary-fields > div { gap: clamp(.2em, .12em + .15cqi, .4em); }
 #cfs-aqua :is(.aqua-summary-fields dt, .aqua-summary-empty) { color: var(--aqua-muted); }
@@ -403,8 +398,8 @@ body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   /* Share header, network and resource rows, then probes, billing and last seen. */
-  grid-row: span 13;
-  grid-template-rows: subgrid [title] [metadata] [location] [network] [] [usage] [] [] [] []
+  grid-row: span 12;
+  grid-template-rows: subgrid [title] [metadata] [location] [network] [] [usage] [] [] []
     [probes] [billing] [last-seen] [end];
   margin-block-end: var(--aqua-section-gap);
 }
@@ -572,8 +567,7 @@ body {
 #cfs-aqua .aqua-measure[data-metric="cpu"] { grid-row: 1; }
 #cfs-aqua .aqua-measure[data-metric="memory"] { grid-row: 2; }
 #cfs-aqua .aqua-measure[data-metric="disk"] { grid-row: 3; }
-#cfs-aqua .aqua-measure[data-metric="swap"] { grid-row: 4; }
-#cfs-aqua .aqua-measure[data-metric="traffic"] { grid-row: 5; }
+#cfs-aqua .aqua-measure[data-metric="traffic"] { grid-row: 4; }
 #cfs-aqua .aqua-measure {
   display: grid;
   min-block-size: 2.24em;

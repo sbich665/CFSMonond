@@ -2,6 +2,7 @@ const MAX_RETRIES = 10
 const FIRST_RETRY_MS = 1000
 const MAX_RETRY_MS = 30_000
 const MAX_LIFETIME_MINUTES = 1440
+const HANDSHAKE_TIMEOUT_MS = 15_000
 export const ID_LIMIT = 500
 const ID = /^[A-Za-z0-9._:-]{1,64}$/
 
@@ -24,6 +25,7 @@ export function openLive({
   let socket
   let retryTimer
   let timeout
+  let handshakeTimer
   let stopped = false
   let attempts = 0
   const minutes = Number(timeoutMinutes)
@@ -46,10 +48,16 @@ export function openLive({
     stopped = true
     clearTimeout(retryTimer)
     clearTimeout(timeout)
+    clearTimeout(handshakeTimer)
     const current = socket
     socket = undefined
     if (reason) current?.close(1000, reason)
     else current?.close()
+  }
+
+  function expire() {
+    stop('connection lifetime exceeded')
+    onTimeout()
   }
 
   function connect() {
@@ -64,9 +72,16 @@ export function openLive({
       retry()
       return
     }
+    handshakeTimer = setTimeout(() => {
+      if (stopped || socket !== current) return
+      socket = undefined
+      current.close()
+      retry()
+    }, HANDSHAKE_TIMEOUT_MS)
 
     current.addEventListener('open', () => {
       if (stopped || socket !== current) return
+      clearTimeout(handshakeTimer)
       openedAt = Date.now()
       try {
         if (scope === 'all') current.send(JSON.stringify({ type: 'subscribe', scope: 'all', ids: ids.slice(0, ID_LIMIT) }))
@@ -78,8 +93,7 @@ export function openLive({
       if (lifetime) {
         timeout = setTimeout(() => {
           if (stopped || socket !== current) return
-          stop('connection lifetime exceeded')
-          onTimeout()
+          expire()
         }, lifetime)
       }
     })
@@ -100,7 +114,12 @@ export function openLive({
     current.addEventListener('close', ({ code }) => {
       if (stopped || socket !== current) return
       socket = undefined
+      clearTimeout(handshakeTimer)
       clearTimeout(timeout)
+      if (lifetime && openedAt !== undefined && Date.now() - openedAt >= lifetime) {
+        expire()
+        return
+      }
       // An immediate close after the handshake still counts toward the retry limit.
       if (openedAt !== undefined && Date.now() - openedAt >= MAX_RETRY_MS) attempts = 0
       if (code === 1008) onStatus('disconnected')

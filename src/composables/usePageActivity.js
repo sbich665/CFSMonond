@@ -34,8 +34,8 @@ export function useConnections() {
   const timeoutSite = computed(() => sites.find(site => states.get(site.index) === 'paused'))
   const stops = new Map()
 
-  function prepare(site, scope) {
-    states.set(site.index, paused.get(site.index + ':' + scope) || 'connecting')
+  function prepare(site) {
+    states.set(site.index, paused.get(site.index) || 'connecting')
   }
 
   function showSnapshot() {
@@ -51,9 +51,9 @@ export function useConnections() {
   function connect(site, scope, ids, consume, userInitiated = false) {
     const key = site.index + ':' + scope
     if (document.hidden || stops.has(key)) return
-    if (userInitiated) paused.delete(key)
-    if (paused.has(key)) {
-      states.set(site.index, paused.get(key))
+    if (userInitiated) paused.delete(site.index)
+    if (paused.has(site.index)) {
+      states.set(site.index, paused.get(site.index))
       return
     }
     if (scope === 'all' && !ids.length) {
@@ -70,17 +70,16 @@ export function useConnections() {
       },
       onTimeout() {
         stops.delete(key)
-        paused.set(key, 'paused')
+        paused.set(site.index, 'paused')
         states.set(site.index, 'paused')
       }
     })
     stops.set(key, stop)
   }
 
-  function stayDisconnected(site, scope) {
-    const key = site.index + ':' + scope
-    if (paused.get(key) !== 'paused') return
-    paused.set(key, 'stopped')
+  function stayDisconnected(site) {
+    if (paused.get(site.index) !== 'paused') return
+    paused.set(site.index, 'stopped')
     states.set(site.index, 'stopped')
   }
 

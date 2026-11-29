@@ -20,69 +20,85 @@ watch(stats, ({ download, upload }) => {
   if (next.download !== previous.download || next.upload !== previous.upload) ratePeaks.value = next
 }, { immediate: true })
 
-function byteReadings(readings, suffix = '') {
-  return readings.filter(([, value]) => value !== null).map(([key, value]) => [key, bytes(value, suffix, true), bytes(value, suffix)])
+const directions = computed(() => themeOptions.value.speed_order === 'download-first'
+  ? ['download', 'upload'] : ['upload', 'download'])
+const directionLabels = { upload: 'up', download: 'down', total: 'summaryTotal' }
+
+function rate(value) {
+  return value === null ? null : { value: bytes(value, '/s', true), title: bytes(value, '/s') }
 }
 
-function directions({ download, upload }) {
-  const readings = [['up', upload], ['down', download]]
-  return themeOptions.value.speed_order === 'download-first' ? readings.reverse() : readings
+function trafficValues(traffic) {
+  const breakdown = trafficBreakdown(traffic)
+  const values = {}
+  for (const direction of ['total', 'upload', 'download']) {
+    const raw = direction === 'total' ? (breakdown ? traffic.upload + traffic.download : null) : traffic[direction]
+    values[direction] = raw === null ? null : {
+      value: breakdown ? format(breakdown[direction], ' ' + breakdown.unit) : bytes(raw),
+      title: format(raw, ' B')
+    }
+  }
+  return values
 }
 
-function trafficReadings(traffic) {
-  const readings = directions(traffic)
-  const displayed = trafficBreakdown(traffic)
-  if (!displayed) return byteReadings(readings)
-  const suffix = ' ' + displayed.unit
-  const total = format(displayed.total, suffix)
-  const exact = raw => format(raw, ' B')
+function readingPair(first, second, labels) {
+  const left = first?.value ?? '—'
+  const right = second?.value ?? '—'
+  const unit = right.slice(right.lastIndexOf(' ') + 1)
+  return {
+    left: left.endsWith(' ' + unit) ? left.slice(0, -(unit.length + 1)) : left,
+    right,
+    title: labels[0] + ' ' + (first?.title ?? t('notReported')) + ' / ' + labels[1] + ' ' + (second?.title ?? t('notReported'))
+  }
+}
+
+const onlineReadings = computed(() => {
+  const { total, online, ipv4Only, ipv6Only, dualStack } = stats.value
   return [
-    ['summaryTotal', total, total + ' · ' + exact(traffic.download + traffic.upload)],
-    ...readings.map(([key, raw]) => {
-      const value = format(key === 'up' ? displayed.upload : displayed.download)
-      return [key, value, value + suffix + ' · ' + exact(raw)]
-    })
+    ['onlineOfTotal', format(online) + ' / ' + format(total)], ['offline', format(total - online)],
+    ['ipv4Only', format(ipv4Only)], ['ipv6Only', format(ipv6Only)], ['dualStack', format(dualStack)]
   ]
-}
+})
 
-const panels = computed(() => {
-  const { total, online, ipv4Only, ipv6Only, dualStack, bootTraffic, periodTraffic } = stats.value
-  return [
-    ['onlineNodes', [['', [
-      ['onlineOfTotal', format(online) + ' / ' + format(total)], ['offline', format(total - online)],
-      ['ipv4Only', format(ipv4Only)], ['ipv6Only', format(ipv6Only)], ['dualStack', format(dualStack)]
-    ]]]],
-    ['realtimeNetwork', [
-      ['currentRate', byteReadings(directions(stats.value), '/s')],
-      ['peakRate', byteReadings(directions(ratePeaks.value), '/s')]
-    ]],
-    ['trafficSummary', [
-      ['bootTraffic', trafficReadings(bootTraffic)], ['periodTraffic', trafficReadings(periodTraffic)]
-    ]]
-  ].map(([heading, groups]) => [heading, groups.filter(([, readings]) => readings.length)])
+const pairPanels = computed(() => {
+  const liveLabels = [t('currentRate'), t('peakRate')]
+  const trafficLabels = [t('bootTraffic'), t('periodTraffic')]
+  const boot = trafficValues(stats.value.bootTraffic)
+  const billing = trafficValues(stats.value.periodTraffic)
+  const rates = directions.value
+    .filter(key => stats.value[key] !== null || ratePeaks.value[key] !== null)
+    .map(key => [directionLabels[key], readingPair(rate(stats.value[key]), rate(ratePeaks.value[key]), liveLabels)])
+  const traffic = ['total', ...directions.value]
+    .filter(key => boot[key] || billing[key])
+    .map(key => [directionLabels[key], readingPair(boot[key], billing[key], trafficLabels)])
+  return [['realtimeNetwork', rates], ['trafficSummary', traffic]]
 })
 </script>
 
 <template>
   <div class="aqua-overview-summary">
-    <section v-for="[heading, groups] of panels" :key="heading" class="aqua-summary-panel"
+    <section class="aqua-summary-panel" data-summary="onlineNodes" :aria-label="t('onlineNodes')" tabindex="0">
+      <dl class="aqua-summary-fields">
+        <div v-for="[key, value] of onlineReadings" :key="key" :data-reading="key">
+          <dt>{{ t(key) }}</dt><dd>{{ value }}</dd>
+        </div>
+      </dl>
+    </section>
+    <section v-for="[heading, readings] of pairPanels" :key="heading" class="aqua-summary-panel"
       :data-summary="heading" :aria-label="t(heading)" tabindex="0"
     >
-      <template v-if="groups.length">
-        <div v-for="[label, readings] of groups" :key="label" class="aqua-summary-group" :data-summary-group="label">
-          <h2 v-if="label" class="aqua-summary-caption" :title="t(label === 'peakRate' ? 'peakRateHint' : label)">{{ t(label) }}</h2>
-          <dl class="aqua-summary-fields">
-            <div v-for="[key, value, title] of readings" :key="key" :data-reading="key">
-              <dt :title="t(key)" :class="{ 'aqua-sr-only': key === 'summaryTotal' }">
-                <template v-if="arrows[key]"><span class="aqua-emoji-arrow" aria-hidden="true">{{ arrows[key] }}</span><span class="aqua-sr-only">{{ t(key) }}</span></template>
-                <template v-else>{{ t(key) }}</template>
-              </dt>
-              <dd :title="title || value" :aria-label="title">{{ value }}</dd>
-            </div>
-          </dl>
+      <dl v-if="readings.length" class="aqua-summary-fields">
+        <div v-for="[key, pair] of readings" :key="key" :data-reading="key">
+          <dt :title="t(key)" :class="{ 'aqua-sr-only': key === 'summaryTotal' }">
+            <span v-if="arrows[key]" class="aqua-emoji-arrow" aria-hidden="true">{{ arrows[key] }}</span>
+            <span class="aqua-sr-only">{{ t(key) }}</span>
+          </dt>
+          <dd :title="pair.title" :aria-label="pair.title">
+            <span data-side="first">{{ pair.left }}</span><span class="aqua-summary-slash"> / </span><span data-side="second">{{ pair.right }}</span>
+          </dd>
         </div>
-      </template>
-      <p v-else class="aqua-summary-empty">{{ t('notReported') }}</p>
+      </dl>
+      <p v-else class="aqua-summary-empty" :aria-label="t('notReported')">—</p>
     </section>
   </div>
 </template>

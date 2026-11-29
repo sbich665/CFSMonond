@@ -8,6 +8,7 @@
       body:has(#aqua-startup:not([hidden])) {
         margin: 0;
         padding: 0;
+        min-block-size: 0;
         background: var(--aqua-custom-wallpaper, var(--aqua-wallpaper, linear-gradient(156deg, #b7cedf 8%, #94b2cf 51%, #55769c))) center / cover;
       }
       #aqua-startup:not([hidden]) {
@@ -15,10 +16,13 @@
           radial-gradient(ellipse at 43% 0, #fff9, transparent 72%), linear-gradient(#fbfcfd, #eef2f6 16%, #dfe5ec 47%, #c4cedb 89%, #aebbcd);
         --startup-ink: #263649;
         display: grid;
-        place-items: center;
+        grid-template: minmax(0, 1fr) auto minmax(0, 1fr) / minmax(0, 1fr);
+        justify-items: center;
         box-sizing: border-box;
-        min-block-size: 100vh;
-        min-block-size: 100dvb;
+        block-size: 100vh;
+        block-size: 100dvb;
+        overflow-y: auto;
+        scrollbar-gutter: stable both-edges;
         padding: clamp(.65rem, 3vw, 2rem);
         color: var(--aqua-ink, var(--startup-ink));
         font: 14px/1.5 var(--aqua-font-family, "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif);
@@ -37,6 +41,7 @@
         }
       }
       #aqua-startup .aqua-startup-panel {
+        grid-row: 2;
         box-sizing: border-box;
         inline-size: min(100%, 24rem);
         padding: clamp(1.25rem, 4vw, 2rem);
@@ -44,6 +49,12 @@
         border-radius: .85rem;
         background: var(--aqua-titlebar, var(--startup-surface));
         box-shadow: inset 0 1px #ffffffe0, inset 0 -1px #54677e55, 0 1px 2px #20344d59, 0 .9rem 2.5rem #2237514f;
+      }
+      #aqua-startup .aqua-startup-more {
+        grid-row: 3;
+        align-self: start;
+        inline-size: min(100%, 24rem);
+        padding-block-end: 1em;
       }
       #aqua-startup-title[role="status"] { margin: 0; font-size: clamp(1.1rem, 3vw, 1.4rem); font-weight: 600; line-height: 1.35; letter-spacing: normal; }
       #aqua-startup .aqua-startup-track {
@@ -70,9 +81,10 @@
       #aqua-startup .aqua-startup-recovery > div { overflow: hidden; min-height: 0; }
       @keyframes aqua-startup-help { to { visibility: visible; grid-template-rows: 1fr; } }
       #aqua-startup[data-failed] .aqua-startup-recovery { animation: none; visibility: visible; grid-template-rows: 1fr; }
-      #aqua-startup[data-failed] .aqua-startup-track, #aqua-startup-gate:has(> section) ~ .aqua-startup-recovery { display: none; }
+      #aqua-startup[data-failed] .aqua-startup-track,
+      #aqua-startup:has(#aqua-startup-connection .aqua-live-status) .aqua-startup-track { visibility: hidden; }
       #aqua-startup[data-connection] .aqua-startup-recovery,
-      #aqua-startup:has(#aqua-startup-connection .aqua-live-status) .aqua-startup-track { display: none; }
+      #aqua-startup-gate:has(> section) ~ .aqua-startup-recovery { display: none; }
       #aqua-startup-connection .aqua-live-status { justify-content: center; }
       #aqua-startup-error, #aqua-startup .aqua-startup-recovery p { margin: .8em 0 0; overflow-wrap: anywhere; }
       #aqua-startup-retry {
@@ -92,6 +104,8 @@
             <span lang="en" data-error="Could not open the monitor">Opening the monitor</span>
           </h1>
           <div class="aqua-startup-track" aria-hidden="true"></div>
+        </div>
+        <div class="aqua-startup-more">
           <div id="aqua-startup-gate"></div>
           <div id="aqua-startup-connection"></div>
           <p id="aqua-startup-error" role="alert" hidden></p>
