@@ -38,8 +38,12 @@ export function epochMillis(value) {
 }
 
 export function isOnline(server, now = Date.now()) {
-  const lastUpdated = epochMillis(server.last_updated)
+  const lastUpdated = reportTimestamp(server)
   return lastUpdated !== null && now - lastUpdated < OFFLINE_AFTER_MS
+}
+
+export function reportTimestamp(server) {
+  return epochMillis(server?.report_timestamp) ?? epochMillis(server?.last_updated)
 }
 
 export function uptimeDays(boot, end) {
@@ -88,7 +92,7 @@ export function trafficBreakdown({ download, upload }) {
 }
 
 export function hasIpVersion(server, version) {
-  return server['ip_v' + version] === '1'
+  return String(server['ip_v' + version] ?? '').trim() === '1'
 }
 
 function addReportedBytes(total, value) {
@@ -224,12 +228,15 @@ export function probeWindows(ping, loss, window) {
   const points = number(window?.points)
   const configuredCount = Number.isInteger(points) && points > 0 ? points : 20
   const bucketCount = Math.max(configuredCount, delays.length, losses.length)
-  return new Map(PROBES.map(([id]) => [id, {
-    delay: probeSeries(delays, id, Infinity),
-    loss: probeSeries(losses, id, 100),
-    disabled: disabledProbe(losses.at(-1)?.sample[id]),
-    bucketCount
-  }]))
+  return new Map(PROBES.map(([id]) => {
+    const delay = probeSeries(delays, id, Infinity).points
+    return [id, {
+      delay: { points: delay, latest: delay.findLast(point => point.value !== null)?.value ?? null },
+      loss: probeSeries(losses, id, 100),
+      disabled: disabledProbe(losses.at(-1)?.sample[id]),
+      bucketCount
+    }]
+  }))
 }
 
 export function probeName(probe, config, locale) {
@@ -247,10 +254,12 @@ export function probeRows(server, config, timeout, locale, includeTargets = fals
     const ping = server['ping_' + id]
     const loss = server['loss_' + id]
     const history = windows?.get(id)
-    if (!includeTargets && (disabledProbe(loss) || (loss == null && history?.disabled))) return []
-    const delayAverage = history?.delay.average ?? null
+    if (!includeTargets && (disabledProbe(loss) || (number(loss) === null && history?.disabled))) return []
+    const windowDelay = history?.delay.latest ?? null
     const lossAverage = history?.loss.average ?? null
-    const delayValue = delayAverage ?? ping
+    const latestDelay = windowDelay ?? ping
+    // The native skin shows timeout for a delay whose integer part is zero.
+    const delayValue = !includeTargets && number(latestDelay) !== null && Number(latestDelay) < 1 ? null : latestDelay
     const lossValue = lossAverage ?? loss
     const delay = probeReading(delayValue, ' ms', timeout, !includeTargets)
     const lossRate = probeReading(lossValue, '%', timeout, !includeTargets)
@@ -259,8 +268,8 @@ export function probeRows(server, config, timeout, locale, includeTargets = fals
     return [{
       id, address, name: probeName(probe, config, locale),
       delay, lossRate, delayTimeout: delayValue === null, lossTimeout: lossValue === null,
-      delayAveraged: delayAverage !== null, lossAveraged: lossAverage !== null,
-      trend: delayAverage !== null || lossAverage !== null ? history : null
+      delayFromWindow: windowDelay !== null, lossAveraged: lossAverage !== null,
+      trend: windowDelay !== null || lossAverage !== null ? history : null
     }]
   })
 }
@@ -331,20 +340,28 @@ export function gpuDevices(value) {
   return Array.isArray(value) ? value.filter(device => device && typeof device === 'object') : []
 }
 
-export function latestPatch(samples, knownTimestamp = 0) {
-  const ordered = (samples ?? []).map(sample => ({
-    time: epochMillis(sample?.ts ?? sample?.timestamp),
-    data: sample?.data || sample?.payload || sample?.metrics
-  })).filter(({ time, data }) => time !== null && time >= knownTimestamp && data && typeof data === 'object')
+export function latestReportPatch(row, update, messageTimestamp) {
+  if (!Array.isArray(update?.samples)) return null
+  const knownTimestamp = epochMillis(row.sample_timestamp ?? row.timestamp) ?? epochMillis(row.last_updated) ?? 0
+  const ordered = update.samples.map(sample => {
+    const data = sample?.data || sample?.payload || sample?.metrics
+    const timestamp = sample?.ts ?? sample?.timestamp ?? data?.sample_timestamp ?? data?.last_updated ??
+      data?.timestamp ?? update.ts ?? messageTimestamp
+    return { time: epochMillis(timestamp), data }
+  }).filter(({ time, data }) => time !== null && time >= knownTimestamp && data && typeof data === 'object')
     .sort((left, right) => left.time - right.time)
 
   if (!ordered.length) return null
   const patch = {}
   for (const { time, data } of ordered) {
+    if (data.load_avg === undefined && typeof data.load === 'string') patch.load_avg = data.load
     for (const field of WS_FIELDS) {
       if (Object.hasOwn(data, field) && data[field] !== undefined) patch[field] = data[field]
     }
-    patch.last_updated = time
+    patch.sample_timestamp = time
   }
+  const received = epochMillis(update.reportTs ?? update.report_timestamp) ?? epochMillis(messageTimestamp) ?? patch.sample_timestamp
+  patch.last_updated = Math.max(received, reportTimestamp(row) ?? 0)
+  patch.report_timestamp = patch.last_updated
   return patch
 }

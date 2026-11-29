@@ -63,7 +63,7 @@ const batch = createBatchBuffer(items => {
   const patch = items[0].patch
   server.value = { ...server.value, ...patch }
   updateClock()
-  const timestamp = patch.last_updated
+  const timestamp = patch.sample_timestamp
   const cutoff = timestamp - range.value * 3_600_000
   const keep = history.value.filter(row => row.timestamp >= cutoff && row.timestamp !== timestamp)
   history.value = [...keep, historyRow(server.value, timestamp)].slice(-600)
@@ -71,9 +71,9 @@ const batch = createBatchBuffer(items => {
 
 function subscribe(userInitiated = false) {
   if (!site || !server.value || closed) return
-  connect(site, id, [], updates => {
+  connect(site, id, [], (updates, messageTimestamp) => {
     for (const update of updates) {
-      if (String(update?.serverId ?? '') === id) batch.add(site, server.value, update)
+      if (String(update?.serverId ?? '') === id) batch.add(site, server.value, update, messageTimestamp)
     }
   }, userInitiated)
 }

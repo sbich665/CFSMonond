@@ -20,14 +20,13 @@ const columns = computed(() => {
     lanes = [rows.slice(0, middle), right]
   }
   return lanes.map(lane => {
-    const delayAveraged = lane.some(row => row?.delayAveraged)
+    const delayFromWindow = lane.some(row => row?.delayFromWindow)
     const lossAveraged = lane.some(row => row?.lossAveraged)
     return {
       rows: lane,
       trend: lane.some(row => row?.trend),
-      averages: delayAveraged && lane.every(row => !row?.delay || row.delayAveraged || row.delayTimeout),
       lossAverages: lossAveraged && lane.every(row => !row?.lossRate || row.lossAveraged || row.lossTimeout),
-      delayReadings: delayAveraged ? columnReadings(lane, 'delay', 'delayTimeout') : undefined,
+      delayReadings: delayFromWindow ? columnReadings(lane, 'delay', 'delayTimeout') : undefined,
       lossReadings: lossAveraged ? columnReadings(lane, 'lossRate', 'lossTimeout') : undefined
     }
   })
@@ -42,8 +41,8 @@ const columns = computed(() => {
       <thead>
         <tr>
           <th scope="col"><span class="aqua-path-reading">{{ t('line') }}</span></th>
-          <th scope="col" class="aqua-path-delay" :class="{ 'is-average': column.averages }">
-            <span class="aqua-path-reading">{{ t(column.averages ? 'avgDelay' : 'delay') }}</span>
+          <th scope="col" class="aqua-path-delay">
+            <span class="aqua-path-reading" :title="t('latestDelay')">{{ t('delay') }}</span>
           </th>
           <th scope="col"><span class="aqua-path-reading" :title="column.lossAverages ? t('avgLoss') : undefined">{{ t(column.lossAverages ? 'avgLossShort' : 'loss') }}</span></th>
         </tr>
@@ -53,9 +52,9 @@ const columns = computed(() => {
           <tr v-if="row" :data-probe="row.id">
             <th scope="row"><span class="aqua-path-reading" :title="row.name">{{ row.name }}</span></th>
             <td class="aqua-path-delay" :class="{ 'aqua-timeout': row.delayTimeout }">
-              <div class="aqua-path-value" :data-column-readings="row.delay && !row.delayTimeout ? column.delayReadings : undefined">
-                <ProbeSparkline v-if="row.delayAveraged" kind="delay" :name="row.name" :trend="row.trend" />
-                <span class="aqua-path-reading" :title="row.delay && t(row.delayAveraged ? 'avgDelay' : 'last_updated') + ' · ' + row.delay">{{ row.delay }}</span>
+              <div class="aqua-path-value" :data-column-readings="row.delayFromWindow || (row.delay && !row.delayTimeout) ? column.delayReadings : undefined">
+                <ProbeSparkline v-if="row.delayFromWindow" kind="delay" :name="row.name" :trend="row.trend" />
+                <span class="aqua-path-reading" :title="row.delay && t('latestDelay') + ' · ' + row.delay">{{ row.delay }}</span>
               </div>
             </td>
             <td class="aqua-path-loss" :class="{ 'aqua-timeout': row.lossTimeout }">

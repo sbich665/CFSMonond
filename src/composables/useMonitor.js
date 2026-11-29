@@ -1,7 +1,7 @@
 import { computed, inject, reactive, shallowReactive, shallowRef } from 'vue'
 import { createApi } from '../utils/api.js'
 import { adminUrl, normalizeThemeOptions } from '../utils/config.js'
-import { fieldText } from '../utils/metrics.js'
+import { fieldText, latestReportPatch } from '../utils/metrics.js'
 
 export const MonitorKey = Symbol('monitor')
 
@@ -74,7 +74,15 @@ export function createMonitor(runtime) {
 
     const request = site.api.servers().then(data => {
       if (!Array.isArray(data.servers)) throw new Error('Invalid server list')
-      site.list = data
+      const latestReports = new Map((Array.isArray(data.latestReportUpdates) ? data.latestReportUpdates : [])
+        .filter(update => update?.serverId != null).map(update => [String(update.serverId), update]))
+      site.list = {
+        ...data,
+        servers: data.servers.map(row => {
+          const patch = latestReportPatch(row, latestReports.get(String(row.id)))
+          return patch ? { ...row, ...patch } : row
+        })
+      }
       site.listError = null
     }).catch(error => {
       site.listError = error

@@ -5,7 +5,7 @@ import ProbeMatrix from './ProbeMatrix.vue'
 import { useMonitor } from '../composables/useMonitor.js'
 import { useLabels } from '../utils/i18n.js'
 import { bootTrafficUsage, bytes, capacityLabel, capacityRows, epochMillis, expiryInfo, fieldText, format,
-  hasIpVersion, isOnline, number, percent, percentLabel, probeRows, probeWindows, timeLabel, uptimeDays } from '../utils/metrics.js'
+  hasIpVersion, isOnline, number, percent, percentLabel, probeRows, probeWindows, reportTimestamp, timeLabel, uptimeDays } from '../utils/metrics.js'
 import { osIconUrl } from '../utils/osIcon.js'
 
 const props = defineProps({
@@ -17,7 +17,7 @@ const { themeOptions, sites } = useMonitor()
 const { t, locale, billingUnit } = useLabels()
 const server = computed(() => props.row)
 const online = computed(() => isOnline(server.value, props.now))
-const lastSeen = computed(() => online.value ? null : epochMillis(server.value.last_updated))
+const lastSeen = computed(() => online.value ? null : reportTimestamp(server.value))
 const switches = computed(() => props.site.list?.sysConfig ?? {})
 const showTraffic = computed(() => switches.value.show_tf !== false)
 const architecture = computed(() => fieldText(server.value.arch))
@@ -46,13 +46,14 @@ const metrics = computed(() => {
   const data = server.value
   const cores = number(data.cpu_cores)
   return [{
-    key: 'cpu', label: 'CPU', percent: nonNegative(data.cpu),
+    key: 'cpu', label: 'CPU', percent: nonNegative(data.cpu, 100),
     capacity: cores > 0 ? format(cores, ' ' + t('cores')) : ''
   }, ...capacityRows(data).filter(([key]) => key !== 'traffic' || showTraffic.value).map(
     ([key, used, total, multiplier]) => {
       const current = nonNegative(used)
       const reading = key === 'traffic' ? trafficCapacity(current, total) : { capacity: capacityLabel(current, total, multiplier) }
-      return { key, label: t(key), percent: percent(current, total), ...reading }
+      const usage = percent(current, total)
+      return { key, label: t(key), percent: key === 'traffic' || usage === null ? usage : Math.min(100, usage), ...reading }
     }
   )].filter(metric => metric.percent !== null || metric.capacity)
 })
@@ -68,7 +69,7 @@ const boot = computed(() => {
   return timestamp === null ? null : {
     label: timeLabel(value),
     iso: new Date(timestamp).toISOString(),
-    days: uptimeDays(timestamp, online.value ? props.now : epochMillis(server.value.last_updated))
+    days: uptimeDays(timestamp, online.value ? props.now : reportTimestamp(server.value))
   }
 })
 const uptime = computed(() => boot.value?.days == null ? '' : t('days', { days: boot.value.days }))
@@ -87,7 +88,7 @@ const probeHistory = computed(() => switches.value.show_three_net_details === tr
   ? probeWindows(server.value.ping, server.value.loss, switches.value.latency_window ?? props.site.config?.latency_window)
   : null)
 const paths = computed(() => switches.value.show_three_net_details === true
-  ? probeRows(server.value, props.site.config, t('timeout'), locale.value, false, probeHistory.value)
+  ? probeRows(server.value, { ...props.site.config, ...switches.value }, t('timeout'), locale.value, false, probeHistory.value)
     .slice(0, themeOptions.value.three_net_panel_count)
   : [])
 const expiry = computed(() => switches.value.show_expire !== false ? expiryInfo(server.value.expire_date, props.now) : null)
@@ -110,9 +111,9 @@ const renewal = computed(() => expiry.value && ['0', '1'].includes(server.value.
   ? t(server.value.auto_renewal === '1' ? 'renewOn' : 'renewOff')
   : '')
 
-function nonNegative(value) {
+function nonNegative(value, maximum = Infinity) {
   const reading = number(value)
-  return reading !== null && reading >= 0 ? reading : null
+  return reading !== null && reading >= 0 ? Math.min(reading, maximum) : null
 }
 
 function transferValue(value, suffix = '') {
@@ -185,24 +186,6 @@ function progress(value) {
       </div>
     </header>
     <div class="aqua-server-body">
-      <div v-if="metrics.length" class="aqua-server-usage">
-        <div v-for="metric of metrics" :key="metric.key" class="aqua-measure" :data-metric="metric.key">
-          <span>{{ metric.label }}</span>
-          <span v-if="metric.percent !== null" class="aqua-track" aria-hidden="true"><i :style="{ width: progress(metric.percent) }"></i></span>
-          <b v-if="metric.percent !== null" class="aqua-measure-value">{{ percentLabel(metric.percent) }}</b>
-          <span v-if="metric.capacity || (metric.key === 'cpu' && uptime)" class="aqua-measure-capacity"
-            :class="{ 'aqua-cpu-capacity': metric.key === 'cpu' }"
-            :title="metric.capacityTitle || metric.capacity"
-          >
-            <span v-if="metric.key === 'cpu' && uptime" class="aqua-uptime" :title="uptimeTitle"
-            ><span class="aqua-sr-only">{{ t('uptime') }} </span>{{ uptime }}</span>
-            <img v-if="metric.key === 'cpu' && osIcon && osIcon !== failedOSIcon" :key="osIcon" :src="osIcon"
-              class="aqua-os-icon" :title="server.os" alt="" loading="lazy" decoding="async" @error="failedOSIcon = $event.currentTarget.src"
-            >
-            {{ capacityText(metric.capacity) }}
-          </span>
-        </div>
-      </div>
       <div v-if="hasNetwork" class="aqua-server-network">
         <dl v-if="connections.length || boot" class="aqua-server-connections">
           <div v-for="[label, value] of connections" :key="label" class="aqua-connection-count">
@@ -231,6 +214,24 @@ function progress(value) {
           </div>
         </dl>
       </div>
+      <div v-if="metrics.length" class="aqua-server-usage">
+        <div v-for="metric of metrics" :key="metric.key" class="aqua-measure" :data-metric="metric.key">
+          <span>{{ metric.label }}</span>
+          <span v-if="metric.percent !== null" class="aqua-track" aria-hidden="true"><i :style="{ width: progress(metric.percent) }"></i></span>
+          <b v-if="metric.percent !== null" class="aqua-measure-value">{{ percentLabel(metric.percent) }}</b>
+          <span v-if="metric.capacity || (metric.key === 'cpu' && uptime)" class="aqua-measure-capacity"
+            :class="{ 'aqua-cpu-capacity': metric.key === 'cpu' }"
+            :title="metric.capacityTitle || metric.capacity"
+          >
+            <span v-if="metric.key === 'cpu' && uptime" class="aqua-uptime" :title="uptimeTitle"
+            ><span class="aqua-sr-only">{{ t('uptime') }} </span>{{ uptime }}</span>
+            <img v-if="metric.key === 'cpu' && osIcon && osIcon !== failedOSIcon" :key="osIcon" :src="osIcon"
+              class="aqua-os-icon" :title="server.os" alt="" loading="lazy" decoding="async" @error="failedOSIcon = $event.currentTarget.src"
+            >
+            {{ capacityText(metric.capacity) }}
+          </span>
+        </div>
+      </div>
       <ProbeMatrix :rows="paths" />
       <footer v-if="expiry || fee" class="aqua-card-billing">
         <span v-if="expiry" class="aqua-expiry">
@@ -242,7 +243,7 @@ function progress(value) {
       </footer>
     </div>
     <p v-if="lastSeen !== null" class="aqua-server-last-seen">
-      {{ t('lastSeen') }} <time :datetime="new Date(lastSeen).toISOString()">{{ timeLabel(server.last_updated) }}</time>
+      {{ t('lastSeen') }} <time :datetime="new Date(lastSeen).toISOString()">{{ timeLabel(lastSeen) }}</time>
     </p>
   </article>
 </template>

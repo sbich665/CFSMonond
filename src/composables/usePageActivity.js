@@ -1,5 +1,5 @@
 import { computed, onBeforeUnmount, onMounted } from 'vue'
-import { epochMillis, latestPatch } from '../utils/metrics.js'
+import { latestReportPatch } from '../utils/metrics.js'
 import { ID_LIMIT, openLive } from '../utils/live.js'
 import { useMonitor } from './useMonitor.js'
 
@@ -92,16 +92,19 @@ export function createBatchBuffer(flush) {
   let timer
   let lastFlushAt = -Infinity
 
-  function add(site, row, update) {
+  function add(site, row, update, messageTimestamp) {
     if (!Array.isArray(update?.samples)) return
     const key = site.index + ':' + row.id
     const current = pending.get(key)
-    const patch = latestPatch(update.samples, epochMillis(row.last_updated) ?? 0)
+    const patch = latestReportPatch(row, update, messageTimestamp)
     if (!patch) return
     if (current) {
-      current.patch = patch.last_updated >= current.patch.last_updated
+      const received = Math.max(current.patch.report_timestamp, patch.report_timestamp)
+      current.patch = patch.sample_timestamp >= current.patch.sample_timestamp
         ? { ...current.patch, ...patch }
         : { ...patch, ...current.patch }
+      current.patch.report_timestamp = received
+      current.patch.last_updated = received
     } else {
       pending.set(key, { site, id: String(row.id), patch })
     }

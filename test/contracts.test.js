@@ -7,7 +7,7 @@ import { createApi } from '../src/utils/api.js'
 import { adminUrl, normalizeThemeOptions } from '../src/utils/config.js'
 import { openLive, socketUrl, subscribedIds } from '../src/utils/live.js'
 import {
-  bootTrafficUsage, capacityLabel, capacityRows, expiryInfo, latestPatch, overviewStats, probeRows, probeWindows,
+  bootTrafficUsage, capacityLabel, capacityRows, expiryInfo, isOnline, latestReportPatch, overviewStats, probeRows, probeWindows,
   sortOverviewEntries, trafficBreakdown, uptimeDays
 } from '../src/utils/metrics.js'
 import { osIconUrl } from '../src/utils/osIcon.js'
@@ -140,14 +140,19 @@ test('an unauthorized response clears the stored token without a reload', async 
 })
 
 test('incremental batches retain report fields and distinguish unavailable, timeout and zero', () => {
-  const patch = latestPatch([
+  const row = { timestamp: instant - 1, last_updated: instant + 1000 }
+  const patch = latestReportPatch(row, { reportTs: instant + 3000, samples: [
     { ts: instant + 2000, payload: { cpu: 21, ram_used: 100 } },
     { ts: instant, metrics: { cpu: 15, disk: { write_bps: 1 }, loss_ct: 0, ping_ct: null, ping_cu: false } }
-  ])
+  ] })
   assert.deepEqual(patch, {
     cpu: 21, disk: { write_bps: 1 }, ping_ct: null, ping_cu: false, loss_ct: 0,
-    last_updated: instant + 2000, ram_used: 100
+    sample_timestamp: instant + 2000, last_updated: instant + 3000, report_timestamp: instant + 3000, ram_used: 100
   })
+  assert.equal(latestReportPatch(patch, { samples: [{ ts: instant, data: { cpu: 99 } }] }), null)
+  const next = latestReportPatch(patch, { samples: [{ data: { sample_timestamp: instant + 2500, cpu: 0, load: '0 0 0', price: '10' } }] }, instant + 301_000)
+  assert.deepEqual(next, { cpu: 0, load_avg: '0 0 0', sample_timestamp: instant + 2500, last_updated: instant + 301_000, report_timestamp: instant + 301_000 })
+  assert.equal(isOnline(next, instant + 304_000), true)
   const rows = probeRows(patch, {}, '超时', 'zh')
   assert.equal(rows.length, 1)
   assert.equal(rows[0].delay, '超时')
@@ -240,6 +245,7 @@ test('overview probe windows keep real timestamps, gaps and zero readings', () =
     { ts: latest, ct: 60.125, cu: 26, node_1: -1 },
     { ts: instant / 1000, ct: 0, cu: 25 },
     { timestamp: later, ct: null },
+    { ts: latest + 1, ct: null },
     { ts: 'unreported', ct: 9999 }
   ], [
     { ts: instant, ct: 0 }, { ts: later, ct: 100, bd: 0 },
@@ -249,13 +255,13 @@ test('overview probe windows keep real timestamps, gaps and zero readings', () =
     ping_bd: 12, loss_node_1: false }, {}, 'Timeout', 'en', false, windows)
   assert.deepEqual(rows.map(row => row.id), ['ct', 'cm', 'bd'])
   const [ct, cm, bd] = rows
-  assert.equal(ct.delay, '30.06 ms')
+  assert.equal(ct.delay, '60.13 ms')
   assert.equal(ct.lossRate, '40.01%')
-  assert.equal(ct.delayAveraged, true)
-  assert.deepEqual(ct.trend.delay.points, [{ time: instant, value: 0 }, { time: later, value: null }, { time: latest, value: 60.125 }])
+  assert.equal(ct.delayFromWindow, true)
+  assert.deepEqual(ct.trend.delay.points, [{ time: instant, value: 0 }, { time: later, value: null }, { time: latest, value: 60.125 }, { time: latest + 1, value: null }])
   assert.equal(ct.trend.bucketCount, 20)
-  assert.deepEqual([cm.delay, cm.lossRate, cm.trend], ['0.00 ms', '0.00%', null])
-  assert.deepEqual([bd.delayAveraged, bd.lossAveraged, bd.lossRate], [false, true, '0.00%'])
+  assert.deepEqual([cm.delay, cm.lossRate, cm.trend], ['Timeout', '0.00%', null])
+  assert.deepEqual([bd.delayFromWindow, bd.lossAveraged, bd.delay, bd.lossRate], [false, true, '12.00 ms', '0.00%'])
   assert.equal(probeWindows([], [], {}), null)
   assert.equal(probeRows({ ping_cu: false, loss_cu: false }, {}, 'Timeout', 'en', false, windows).length, 2)
   assert.equal(probeRows({ ping_ct: 8, loss_ct: 0 }, {}, 'Timeout', 'en')[0].trend, null)

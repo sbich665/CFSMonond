@@ -90,7 +90,7 @@ export function openLive({
         const message = JSON.parse(data)
         if (message.type === 'batchUpdate' && Array.isArray(message.updates)) {
           if (message.updates.length) attempts = 0
-          onBatch(message.updates)
+          onBatch(message.updates, message.ts)
         }
       } catch {
         // Ignore malformed messages and keep the last valid readings.

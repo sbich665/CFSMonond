@@ -9,7 +9,7 @@ import { createBatchBuffer, useConnections, usePageActivity } from '../composabl
 import { adminUrl } from '../utils/config.js'
 import { useLabels } from '../utils/i18n.js'
 import { subscribedIds, ID_LIMIT } from '../utils/live.js'
-import { epochMillis, fieldText, OFFLINE_AFTER_MS, sortOverviewEntries } from '../utils/metrics.js'
+import { fieldText, OFFLINE_AFTER_MS, reportTimestamp, sortOverviewEntries } from '../utils/metrics.js'
 
 const { sites, startup, entries, serverGroups, serverRegions, overviewFilters, login, list, themeOptions } = useMonitor()
 const { t } = useLabels()
@@ -67,7 +67,7 @@ function updateClock() {
   const midnight = new Date(now.value)
   midnight.setHours(24, 0, 0, 0)
   const next = entries.value.reduce((earliest, { row }) => {
-    const last = epochMillis(row.last_updated)
+    const last = reportTimestamp(row)
     const expiry = last === null ? 0 : last + OFFLINE_AFTER_MS
     return expiry > now.value ? Math.min(earliest, expiry) : earliest
   }, midnight.getTime())
@@ -96,7 +96,7 @@ function subscribe(site, userInitiated = false) {
   const allowed = new Set(ids.slice(0, ID_LIMIT))
   let rows = new Map()
   let previous
-  connect(site, 'all', ids, updates => {
+  connect(site, 'all', ids, (updates, messageTimestamp) => {
     const listRows = site.list?.servers
     if (previous !== listRows) {
       previous = listRows
@@ -105,7 +105,7 @@ function subscribe(site, userInitiated = false) {
     for (const update of updates) {
       const id = String(update?.serverId ?? '')
       const row = rows.get(id)
-      if (row && allowed.has(id)) batch.add(site, row, update)
+      if (row && allowed.has(id)) batch.add(site, row, update, messageTimestamp)
     }
   }, userInitiated)
 }

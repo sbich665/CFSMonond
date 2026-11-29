@@ -402,17 +402,17 @@ body {
   --aqua-column-gap: clamp(.2rem, .13rem + .45 * var(--card-unit), .65rem);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  /* Share header, resource and network rows, then probes, billing and last seen. */
+  /* Share header, network and resource rows, then probes, billing and last seen. */
   grid-row: span 13;
-  grid-template-rows: subgrid [title] [metadata] [location] [usage] [] [] [] []
-    [network] [] [probes] [billing] [last-seen] [end];
+  grid-template-rows: subgrid [title] [metadata] [location] [network] [] [usage] [] [] [] []
+    [probes] [billing] [last-seen] [end];
   margin-block-end: var(--aqua-section-gap);
 }
 #cfs-aqua .aqua-server-body:empty { display: none; }
 #cfs-aqua .aqua-server:not(:has(.aqua-server-body > *)) .aqua-server-header { margin-block-end: var(--aqua-gutter); }
 #cfs-aqua .aqua-server-header {
   display: grid;
-  grid-row: title / usage;
+  grid-row: title / network;
   grid-template-rows: subgrid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -421,7 +421,7 @@ body {
 }
 #cfs-aqua .aqua-server-body {
   display: grid;
-  grid-row: usage / last-seen;
+  grid-row: network / last-seen;
   grid-template-rows: subgrid;
   grid-template-columns: minmax(0, 1fr);
   margin: 0 var(--aqua-gutter) var(--aqua-gutter);
@@ -563,7 +563,7 @@ body {
 }
 #cfs-aqua .aqua-server-usage {
   display: grid;
-  grid-row: usage / network;
+  grid-row: usage / probes;
   grid-template-rows: subgrid;
   grid-template-columns: minmax(0, 1fr);
   font-size: var(--aqua-reading-size);
@@ -642,7 +642,7 @@ body {
   --aqua-network-gutter: clamp(.22em, .9 * var(--card-unit), .62em);
   --aqua-network-pad: clamp(.25em, 1.16 * var(--card-unit), .65em);
   display: grid;
-  grid-row: network / probes;
+  grid-row: network / usage;
   grid-template-rows: subgrid;
   grid-template-columns: minmax(0, 1fr);
 }
@@ -717,7 +717,6 @@ body {
 #cfs-aqua .aqua-path-paired .aqua-path-table { flex: 1 1 min(100%, var(--aqua-probe-lane, 18ch)); width: auto; }
 #cfs-aqua .aqua-card-probes { grid-row: probes / billing; overflow-x: auto; align-content: start; }
 #cfs-aqua .aqua-card-probes:has(.aqua-path-trends) { --aqua-probe-lane: 22ch; }
-#cfs-aqua .aqua-card-probes:has(.aqua-path-delay.is-average) { --aqua-probe-lane: 16.5em; }
 #cfs-aqua .aqua-path-table + .aqua-path-table { box-shadow: 0 0 0 1px var(--aqua-line); }
 #cfs-aqua .aqua-path-table tr > * {
   height: 2.27em;
@@ -747,7 +746,6 @@ body {
 #cfs-aqua .aqua-path-table thead .aqua-path-delay { width: 39%; }
 #cfs-aqua .aqua-path-trends thead th:first-child { width: 26%; }
 #cfs-aqua .aqua-path-trends thead .aqua-path-delay { width: 37%; }
-#cfs-aqua .aqua-path-table thead .aqua-path-delay.is-average { width: 41%; }
 #cfs-aqua .aqua-path-value {
   display: inline-flex;
   align-items: center;
