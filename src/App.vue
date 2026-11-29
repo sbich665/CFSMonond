@@ -12,14 +12,13 @@ import { useLabels } from './utils/i18n.js'
 import { ID_LIMIT, subscribedIds } from './utils/live.js'
 
 const emit = defineEmits(['loading-change', 'startup-error'])
-const { runtime, sites, startup, showConnectionScreen, challenges, themeOptions, overviewFilters, bootstrap } = useMonitor()
+const { runtime, sites, startup, showConnectionScreen, challenges, themeOptions, bootstrap } = useMonitor()
 const { t, locale } = useLabels()
 const settings = useThemeSettings()
 const route = useRoute()
 const router = useRouter()
 const configured = ref(false)
 const settingsOpen = ref(false)
-const sidebarVisible = ref(themeOptions.value.show_server_sidebar)
 const media = window.matchMedia('(prefers-color-scheme: dark)')
 const systemDark = ref(media.matches)
 const primary = computed(() => sites[0])
@@ -58,18 +57,6 @@ function closeDetail() {
 
 function changeSystem({ matches }) {
   systemDark.value = matches
-}
-
-watch(() => themeOptions.value.show_server_sidebar, visible => { sidebarVisible.value = visible })
-
-function toggleSidebar() {
-  sidebarVisible.value = !sidebarVisible.value
-}
-
-function selectServers(filter) {
-  overviewFilters.server_group = filter?.field === 'server_group' ? filter.name : null
-  overviewFilters.region = filter?.field === 'region' ? filter.name : null
-  closeDetail()
 }
 
 watchEffect(() => {
@@ -134,8 +121,7 @@ onUnmounted(() => media.removeEventListener('change', changeSystem))
     </RouterView>
     <RouterView v-if="configured && detailOpen" v-slot="{ Component, route }">
       <component :is="Component" :key="route.fullPath" ref="detail" :shared="shareOverview"
-        :visible="!showStartup" :sidebar-visible="sidebarVisible" @toggle-sidebar="toggleSidebar"
-        @close="closeDetail" @select="selectServers" @resume-shared="dashboard?.resume($event)"
+        :visible="!showStartup" @close="closeDetail" @resume-shared="dashboard?.resume($event)"
       >
         <TurnstileGate v-if="challenge && !showStartup" :key="challenge.base" :challenge="challenge" />
       </component>

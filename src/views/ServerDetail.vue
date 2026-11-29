@@ -6,7 +6,6 @@ import FieldPanel from '../components/FieldPanel.vue'
 import LiveStatus from '../components/LiveStatus.vue'
 import LiveTimeoutDialog from '../components/LiveTimeoutDialog.vue'
 import MetricsChart from '../components/MetricsChart.vue'
-import ServerSidebar from '../components/ServerSidebar.vue'
 import { useMonitor, canRead } from '../composables/useMonitor.js'
 import { useConnections, usePageActivity } from '../composables/usePageActivity.js'
 import { HOURS } from '../utils/api.js'
@@ -16,8 +15,8 @@ import { useLabels } from '../utils/i18n.js'
 import { OFFLINE_AFTER_MS, PROBES, bytes, epochMillis, format, gpuDevices, isOnline, latestReportPatch, number, percent, probeName, quotaBytes, reportTimestamp, timeLabel } from '../utils/metrics.js'
 import '../detail.css'
 
-const props = defineProps({ sidebarVisible: Boolean, shared: Boolean, visible: Boolean })
-const emit = defineEmits(['close', 'select', 'toggle-sidebar', 'resume-shared'])
+const props = defineProps({ shared: Boolean, visible: Boolean })
+const emit = defineEmits(['close', 'resume-shared'])
 defineExpose({ receiveUpdates })
 
 const route = useRoute()
@@ -28,7 +27,6 @@ const siteIndex = Number(route.query.site ?? 0)
 const site = Number.isInteger(siteIndex) ? sites[siteIndex] : undefined
 const overviewRow = computed(() => site?.list?.servers.find(row => String(row.id) === id))
 const dialog = useTemplateRef('dialog')
-const navigationOpen = ref(false)
 const fieldsOpen = ref(false)
 const server = shallowRef(null)
 const history = shallowRef([])
@@ -352,76 +350,65 @@ const charts = computed(() => {
     <header class="aqua-detail-header">
       <button type="button" class="aqua-detail-close" autofocus :aria-label="t('closeDetails')" :title="t('closeDetails')" @click="emit('close')"></button>
       <h1 id="aqua-detail-title">{{ server?.name || overviewRow?.name || id }}</h1>
-      <div v-if="shared" class="aqua-detail-navigation">
-        <button class="aqua-button aqua-detail-desktop-nav" type="button" aria-controls="aqua-server-sidebar"
-          :aria-expanded="sidebarVisible" @click="emit('toggle-sidebar')"
-        >{{ t(sidebarVisible ? 'hideSidebar' : 'showSidebar') }}</button>
-        <button class="aqua-button aqua-detail-mobile-nav" type="button" aria-controls="aqua-server-sidebar"
-          :aria-expanded="navigationOpen" @click="navigationOpen = !navigationOpen"
-        >{{ t('overview') }}</button>
-      </div>
     </header>
-    <div class="aqua-detail-body">
-      <ServerSidebar v-if="shared" :class="{ 'aqua-detail-nav-desktop': sidebarVisible, 'aqua-detail-nav-mobile': navigationOpen }" @select="emit('select', $event)" />
-      <div class="aqua-detail-scroll">
-        <slot />
-        <LiveStatus v-if="!shared || socketState === 'stopped'" :state="socketState" @resume="subscribe(true)" />
-        <p v-if="currentError" class="aqua-state" role="alert">{{ t('loadError') }} · {{ t(currentError) }}</p>
-        <p v-else-if="!server" class="aqua-state" role="status">{{ t('loading') }}</p>
-        <p v-if="site?.config && !canRead(site)" class="aqua-state">
-          {{ t('loginRequired') }} <a v-if="themeOptions.show_admin_link" :href="adminUrl(site.base)">{{ t('admin') }}</a>
-        </p>
-        <template v-if="server">
-          <DetailSnapshot :server="server" :online="online" :now="now" :live="live" :switches="switches" />
-          <section class="aqua-detail-history" aria-labelledby="aqua-detail-history-title">
-            <div class="aqua-detail-history-bar">
-              <div class="aqua-detail-history-heading">
-                <h2 id="aqua-detail-history-title">{{ t('history') }}</h2>
-                <span v-if="!(live && online)" class="aqua-detail-last-report">{{ t('last_updated') }}</span>
-                <span v-else-if="realtime" class="aqua-status"><i class="aqua-lamp"></i>{{ t('live') }}</span>
-              </div>
-              <label class="aqua-range-label">{{ t('range') }}
-                <select class="aqua-button aqua-range" :value="range" @change="loadHistory(Number($event.target.value))">
-                  <option v-for="hours of canUseRange" :key="hours" :value="hours">{{ clockLabel(hours) }}</option>
-                </select>
-              </label>
+    <div class="aqua-detail-scroll">
+      <slot />
+      <LiveStatus v-if="!shared || socketState === 'stopped'" :state="socketState" @resume="subscribe(true)" />
+      <p v-if="currentError" class="aqua-state" role="alert">{{ t('loadError') }} · {{ t(currentError) }}</p>
+      <p v-else-if="!server" class="aqua-state" role="status">{{ t('loading') }}</p>
+      <p v-if="site?.config && !canRead(site)" class="aqua-state">
+        {{ t('loginRequired') }} <a v-if="themeOptions.show_admin_link" :href="adminUrl(site.base)">{{ t('admin') }}</a>
+      </p>
+      <template v-if="server">
+        <DetailSnapshot :server="server" :online="online" :now="now" :live="live" :switches="switches" />
+        <section class="aqua-detail-history" aria-labelledby="aqua-detail-history-title">
+          <div class="aqua-detail-history-bar">
+            <div class="aqua-detail-history-heading">
+              <h2 id="aqua-detail-history-title">{{ t('history') }}</h2>
+              <span v-if="!(live && online)" class="aqua-detail-last-report">{{ t('last_updated') }}</span>
+              <span v-else-if="realtime" class="aqua-status"><i class="aqua-lamp"></i>{{ t('live') }}</span>
             </div>
-            <p v-if="fetchingHistory" class="aqua-state" role="status">{{ t('loading') }}</p>
-            <p v-else-if="historyError" class="aqua-state" role="alert">{{ t('loadError') }} · {{ t(historyError) }}</p>
-            <div v-else class="aqua-history-charts">
-              <MetricsChart v-for="{ key, title, unit, max, integer, series } of charts" :key="key" :data-metric="key"
-                :title="title" :unit="unit" :max="max" :integer="integer" :series="series" :period="period" :gap="gap"
-              />
-            </div>
-          </section>
-          <details class="aqua-panel aqua-detail-fields" @toggle="fieldsOpen = $event.target.open">
-            <summary>{{ t('moreFields') }}</summary>
-            <div v-if="fieldsOpen" class="aqua-field-panels">
-              <FieldPanel v-for="[name, rows] of fieldSets" :key="name" :title="t(name)" :rows="rows" />
-              <section v-if="Array.isArray(server.latestReportUpdates) && server.latestReportUpdates.length" class="aqua-panel aqua-section aqua-wide">
-                <h2>{{ t('reports') }}</h2>
-                <div v-for="(report, index) of server.latestReportUpdates" :key="index" class="aqua-report">
-                  <dl class="aqua-fields">
-                    <div><dt>{{ t('id') }}</dt><dd>{{ report.serverId }}</dd></div>
-                    <div><dt>{{ t('reportTs') }}</dt><dd>{{ timeLabel(report.reportTs) }}</dd></div>
-                    <div><dt>{{ t('reportAge') }}</dt><dd>{{ format(report.reportAgeMs, ' ms') }}</dd></div>
-                  </dl>
-                  <div v-if="Array.isArray(report.samples) && report.samples.length" class="aqua-sample-grid">
-                    <div v-for="(sample, position) of report.samples" :key="position" class="aqua-sample aqua-panel">
-                      <h3>{{ timeLabel(sample.ts) }}</h3>
-                      <dl class="aqua-fields">
-                        <div v-for="(value, key) in sample.data || sample.payload || sample.metrics || {}" :key="key">
-                          <dt>{{ t(key) }}</dt><dd>{{ fieldValue(key, value) }}</dd>
-                        </div>
-                      </dl>
-                    </div>
+            <label class="aqua-range-label">{{ t('range') }}
+              <select class="aqua-button aqua-range" :value="range" @change="loadHistory(Number($event.target.value))">
+                <option v-for="hours of canUseRange" :key="hours" :value="hours">{{ clockLabel(hours) }}</option>
+              </select>
+            </label>
+          </div>
+          <p v-if="fetchingHistory" class="aqua-state" role="status">{{ t('loading') }}</p>
+          <p v-else-if="historyError" class="aqua-state" role="alert">{{ t('loadError') }} · {{ t(historyError) }}</p>
+          <div v-else class="aqua-history-charts">
+            <MetricsChart v-for="{ key, title, unit, max, integer, series } of charts" :key="key" :data-metric="key"
+              :title="title" :unit="unit" :max="max" :integer="integer" :series="series" :period="period" :gap="gap"
+            />
+          </div>
+        </section>
+        <details class="aqua-panel aqua-detail-fields" @toggle="fieldsOpen = $event.target.open">
+          <summary>{{ t('moreFields') }}</summary>
+          <div v-if="fieldsOpen" class="aqua-field-panels">
+            <FieldPanel v-for="[name, rows] of fieldSets" :key="name" :title="t(name)" :rows="rows" />
+            <section v-if="Array.isArray(server.latestReportUpdates) && server.latestReportUpdates.length" class="aqua-panel aqua-section aqua-wide">
+              <h2>{{ t('reports') }}</h2>
+              <div v-for="(report, index) of server.latestReportUpdates" :key="index" class="aqua-report">
+                <dl class="aqua-fields">
+                  <div><dt>{{ t('id') }}</dt><dd>{{ report.serverId }}</dd></div>
+                  <div><dt>{{ t('reportTs') }}</dt><dd>{{ timeLabel(report.reportTs) }}</dd></div>
+                  <div><dt>{{ t('reportAge') }}</dt><dd>{{ format(report.reportAgeMs, ' ms') }}</dd></div>
+                </dl>
+                <div v-if="Array.isArray(report.samples) && report.samples.length" class="aqua-sample-grid">
+                  <div v-for="(sample, position) of report.samples" :key="position" class="aqua-sample aqua-panel">
+                    <h3>{{ timeLabel(sample.ts) }}</h3>
+                    <dl class="aqua-fields">
+                      <div v-for="(value, key) in sample.data || sample.payload || sample.metrics || {}" :key="key">
+                        <dt>{{ t(key) }}</dt><dd>{{ fieldValue(key, value) }}</dd>
+                      </div>
+                    </dl>
                   </div>
                 </div>
-              </section>
-            </div>
-          </details>
-        </template>
-      </div>
+              </div>
+            </section>
+          </div>
+        </details>
+      </template>
     </div>
   </dialog>
   <LiveTimeoutDialog v-if="!shared && socketState === 'paused'" :minutes="Number(site.config.frontend_ws_timeout_minutes)"

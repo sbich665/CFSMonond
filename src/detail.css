@@ -19,9 +19,10 @@
 #cfs-aqua .aqua-detail-window::backdrop { background: rgb(19 32 51 / 54%); }
 
 #cfs-aqua .aqua-detail-header {
+  --detail-close-size: 1.42rem;
   z-index: 1;
   display: grid;
-  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+  grid-template-columns: var(--detail-close-size) minmax(0, 1fr) var(--detail-close-size);
   align-items: center;
   gap: var(--detail-gap);
   padding: clamp(.5rem, .35rem + .5cqi, .9rem) var(--detail-padding);
@@ -43,7 +44,7 @@
 #cfs-aqua .aqua-detail-close {
   display: grid;
   place-items: center;
-  inline-size: 1.42rem;
+  inline-size: var(--detail-close-size);
   aspect-ratio: 1;
   border: 1px solid #a83c43;
   border-radius: 50%;
@@ -61,24 +62,11 @@
 
 #cfs-aqua .aqua-detail-close:hover { filter: brightness(1.12); }
 #cfs-aqua .aqua-detail-close:active { filter: brightness(.87); }
-#cfs-aqua .aqua-detail-navigation { grid-column: 3; justify-self: end; }
-#cfs-aqua .aqua-detail-navigation button { white-space: nowrap; font-size: .85em; }
-#cfs-aqua .aqua-detail-mobile-nav { display: none; }
-
-#cfs-aqua .aqua-detail-body { display: flex; min-block-size: 0; }
-#cfs-aqua .aqua-detail-body > .aqua-sidebar {
-  display: none;
-  flex: 0 0 clamp(8.5rem, 14%, 13rem);
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-#cfs-aqua .aqua-detail-body > .aqua-detail-nav-desktop { display: block; }
-#cfs-aqua .aqua-detail-window .aqua-nav-list { grid-template-columns: minmax(0, 1fr); }
 
 #cfs-aqua .aqua-detail-scroll {
   container: aqua-detail / inline-size;
-  flex: 1;
   min-inline-size: 0;
+  min-block-size: 0;
   overflow: auto;
   overscroll-behavior: contain;
   padding: var(--detail-padding);
@@ -168,6 +156,7 @@
 #cfs-aqua .aqua-chart-legend {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: .28em 1em;
   margin: .35em 0 .5em;
   padding: 0;
@@ -181,20 +170,22 @@
 #cfs-aqua .aqua-chart-legend i { flex: 0 0 1em; block-size: .23em; border-radius: 99px; box-shadow: 0 1px var(--aqua-glint); }
 
 #cfs-aqua .aqua-chart {
-  --detail-axis-width: min(7em, 23%);
   display: grid;
-  grid-template-columns: minmax(var(--detail-axis-width), max-content) minmax(0, 1fr);
+  grid-template-columns: max-content minmax(0, 1fr);
   gap: .5em .65em;
   margin-block-start: auto;
   padding-block-start: .75em;
   color: var(--aqua-muted);
   font-size: .78em;
 }
-#cfs-aqua .aqua-chart.has-right-axis { grid-template-columns: minmax(var(--detail-axis-width), max-content) minmax(0, 1fr) max-content; }
-#cfs-aqua .aqua-y-axis { position: relative; display: grid; text-align: end; }
+#cfs-aqua .aqua-chart.has-right-axis { grid-template-columns: max-content minmax(0, 1fr) max-content; }
+#cfs-aqua .aqua-y-axis {
+  display: grid;
+  grid-template-rows: repeat(var(--aqua-tick-intervals), minmax(0, 1fr)) 0;
+  text-align: end;
+}
 #cfs-aqua .aqua-y-axis-right { text-align: start; }
-#cfs-aqua .aqua-y-axis span { position: absolute; translate: 0 -50%; inset-inline: 0; white-space: nowrap; }
-#cfs-aqua .aqua-y-axis span:first-child { position: relative; align-self: start; }
+#cfs-aqua .aqua-y-axis span { align-self: start; translate: 0 -50%; white-space: nowrap; }
 #cfs-aqua .aqua-x-axis { grid-column: 2; position: relative; block-size: 1.5em; margin-block-end: .12em; }
 #cfs-aqua .aqua-x-axis span { position: absolute; translate: -50% 0; white-space: nowrap; }
 #cfs-aqua .aqua-x-axis span:first-child { translate: none; }
@@ -248,16 +239,8 @@
 
 @media (max-width: 46rem) {
   #cfs-aqua .aqua-detail-window { block-size: calc(100dvb - 2 * var(--aqua-window-inset)); }
-  #cfs-aqua .aqua-detail-header { grid-template-columns: auto minmax(0, 1fr) auto; }
-  #cfs-aqua .aqua-detail-mobile-nav { display: inline-block; }
-  #cfs-aqua .aqua-detail-desktop-nav { display: none; }
-  #cfs-aqua .aqua-detail-body { flex-direction: column; }
-  #cfs-aqua .aqua-detail-body > .aqua-sidebar { display: none; flex: 0 1 auto; max-block-size: 35dvb; }
-  #cfs-aqua .aqua-detail-body > .aqua-detail-nav-mobile { display: block; }
-  #cfs-aqua .aqua-detail-window .aqua-nav-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12ch), 1fr)); }
-  #cfs-aqua .aqua-detail-scroll { min-block-size: 0; }
 }
 
 @media (pointer: coarse) {
-  #cfs-aqua .aqua-detail-close { inline-size: 2.75rem; }
+  #cfs-aqua .aqua-detail-header { --detail-close-size: 2.75rem; }
 }

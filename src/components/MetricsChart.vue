@@ -24,6 +24,7 @@ const left = computed(() => props.series.filter(line => line.axis !== 'right'))
 const right = computed(() => props.series.filter(line => line.axis === 'right'))
 const leftTicks = computed(() => trendTicks(left.value, props.max, props.integer))
 const rightTicks = computed(() => trendTicks(right.value))
+const tickIntervals = computed(() => leftTicks.value.length - 1)
 const sampleTimes = computed(() => [...new Set(props.series.flatMap(line => line.points.map(([time]) => time)))].sort((a, b) => a - b))
 const activeReadings = computed(() => props.series.flatMap((line, index) => {
   const point = line.points.find(([time]) => time === activeTime.value)
@@ -71,8 +72,9 @@ function paint() {
   context.strokeStyle = styles.getPropertyValue('--aqua-line').trim()
   context.lineWidth = .6
   context.beginPath()
-  for (let index = 1; index < 4; index++) {
-    const y = height * index / 4
+  const intervals = tickIntervals.value
+  for (let index = 1; index < intervals; index++) {
+    const y = height * index / intervals
     context.moveTo(0, y)
     context.lineTo(width, y)
   }
@@ -157,9 +159,9 @@ onUnmounted(() => observer.disconnect())
         <span>{{ line.label }}</span><strong>{{ valueLabel(line.current, line.unit) }}</strong>
       </li>
     </ul>
-    <div class="aqua-chart" :class="{ 'has-right-axis': right.length }">
+    <div class="aqua-chart" :class="{ 'has-right-axis': right.length }" :style="{ '--aqua-tick-intervals': tickIntervals }">
       <div class="aqua-y-axis" aria-hidden="true">
-        <span v-for="(value, index) of leftTicks" :key="index" :style="{ top: index * 25 + '%' }">{{ valueLabel(value) }}</span>
+        <span v-for="(value, index) of leftTicks" :key="index">{{ valueLabel(value) }}</span>
       </div>
       <div class="aqua-chart-plot">
         <canvas ref="canvas" class="aqua-trend" role="img" :aria-label="title"
@@ -181,7 +183,7 @@ onUnmounted(() => observer.disconnect())
         </div>
       </div>
       <div v-if="right.length" class="aqua-y-axis aqua-y-axis-right" aria-hidden="true">
-        <span v-for="(value, index) of rightTicks" :key="index" :style="{ top: index * 25 + '%' }">{{ valueLabel(value, '') }}</span>
+        <span v-for="(value, index) of rightTicks" :key="index">{{ valueLabel(value, '') }}</span>
       </div>
       <div class="aqua-x-axis" aria-hidden="true">
         <span v-for="{ label, position } of timeTicks" :key="position" :style="{ left: position * 100 + '%' }">{{ label }}</span>

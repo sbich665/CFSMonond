@@ -2,9 +2,8 @@ import { computed } from 'vue'
 import { useMonitor } from '../composables/useMonitor.js'
 
 const zh = {
-  overview: '服务器总览', allServers: '全部服务器', search: '搜索服务器', region: '区域',
-  groups: '分类', ungrouped: '未分类', serverSidebar: '详情页显示服务器侧栏',
-  registrationRegion: '注册区域', hideSidebar: '隐藏侧栏', showSidebar: '显示侧栏',
+  overview: '服务器总览', search: '搜索服务器', region: '区域',
+  ungrouped: '未分类', registrationRegion: '注册区域',
   allGroups: '全部分组', allRegions: '全部区域', sortBy: '排序', defaultOrder: '默认顺序',
   sortTrafficUsed: '本期用量最高', sortTrafficPercent: '额度使用率最高', sortUpload: '上行速度最快',
   sortDownload: '下行速度最快', sortExpiry: '最早到期',
@@ -66,9 +65,8 @@ const zh = {
 }
 
 const en = {
-  overview: 'Servers', allServers: 'All servers', search: 'Search servers', region: 'Regions',
-  groups: 'Groups', ungrouped: 'Ungrouped', serverSidebar: 'Show server sidebar on details',
-  registrationRegion: 'Regions', hideSidebar: 'Hide sidebar', showSidebar: 'Show sidebar',
+  overview: 'Servers', search: 'Search servers', region: 'Regions',
+  ungrouped: 'Ungrouped', registrationRegion: 'Regions',
   allGroups: 'All groups', allRegions: 'All regions', sortBy: 'Sort', defaultOrder: 'Default order',
   sortTrafficUsed: 'Highest usage', sortTrafficPercent: 'Highest quota %', sortUpload: 'Fastest upload',
   sortDownload: 'Fastest download', sortExpiry: 'Earliest expiry',
