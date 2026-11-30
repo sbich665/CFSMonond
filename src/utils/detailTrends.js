@@ -7,17 +7,14 @@ const TIME_STEPS = [5, 10, 15, 20, 30, 60, 90, 120, 150, 180, 240, 300, 600, 900
 export function trendTimeGrid({ start, end }, width, labelWidth) {
   if (width <= 0 || end <= start) return []
   const duration = end - start
-  const majorStep = TIME_STEPS.find(step => step * width >= duration * (labelWidth + 9)) ?? TIME_STEPS.at(-1)
-  const minorStep = TIME_STEPS.find(step => majorStep % step === 0 && step * width >= duration * 12) ?? majorStep
+  const spacing = Math.max(labelWidth + 20, Math.min(width / 3, 96))
+  const step = TIME_STEPS.find(step => step * width >= duration * spacing) ?? TIME_STEPS.at(-1)
   const ticks = []
-  for (let time = Math.ceil(start / minorStep) * minorStep; time <= end; time += minorStep) {
+  for (let time = Math.ceil(start / step) * step; time <= end; time += step) {
     const position = (time - start) / duration
-    const major = time % majorStep === 0
-    const label = major && Math.min(position, 1 - position) * width >= labelWidth / 2 + 2
-    ticks.push({ time, position, major, label })
+    if (Math.min(position, 1 - position) * width >= labelWidth / 2 + 2) ticks.push({ time, position })
   }
-  if (!ticks.some(tick => tick.label)) ticks.push({ time: start + duration / 2, position: .5, major: false, label: true })
-  return ticks
+  return ticks.length ? ticks : [{ time: start + duration / 2, position: .5 }]
 }
 
 export function reportRows(update, messageTimestamp) {

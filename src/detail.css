@@ -77,8 +77,12 @@
 
 #cfs-aqua .aqua-detail-snapshot, #cfs-aqua .aqua-history-charts {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
   gap: var(--detail-gap);
+}
+#cfs-aqua .aqua-detail-snapshot { grid-template-columns: minmax(0, 1fr); }
+#cfs-aqua .aqua-history-charts {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  gap: clamp(.8rem, .54rem + 1cqi, 1.5rem);
 }
 
 #cfs-aqua .aqua-detail-card, #cfs-aqua .aqua-detail-history-bar, #cfs-aqua .aqua-detail-window .aqua-chart-panel,
@@ -96,19 +100,31 @@
 
 #cfs-aqua .aqua-detail-spec { padding-inline: var(--detail-padding); }
 #cfs-aqua .aqua-detail-spec > div {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
   align-items: baseline;
   gap: .2em .65em;
   padding-block: .52em;
 }
 #cfs-aqua .aqua-detail-spec > div + div { box-shadow: var(--aqua-rule); }
+#cfs-aqua .aqua-detail-spec :is(dt, dd) { max-inline-size: 100%; overflow-wrap: anywhere; }
 #cfs-aqua .aqua-detail-spec dt, #cfs-aqua .aqua-detail-network th { color: var(--aqua-muted); font-weight: 500; }
-#cfs-aqua .aqua-detail-spec dd { text-align: end; overflow-wrap: anywhere; font-weight: 600; }
-#cfs-aqua .aqua-detail-spec dd small { display: block; color: var(--aqua-muted); font-weight: 400; }
+#cfs-aqua .aqua-detail-spec dd { margin-inline-start: auto; text-align: end; font-weight: 600; }
+#cfs-aqua .aqua-detail-spec .aqua-detail-expiry {
+  display: flex;
+  align-items: baseline;
+  justify-content: safe flex-end;
+  gap: .45em;
+  min-inline-size: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+}
+#cfs-aqua .aqua-detail-expiry small { color: var(--aqua-muted); font-weight: 400; }
 
 #cfs-aqua .aqua-detail-spec .aqua-detail-gauge {
-  grid-column: 1 / -1;
+  flex: 0 0 100%;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(6ch, auto);
   align-items: center;
@@ -189,7 +205,7 @@
 #cfs-aqua .aqua-chart {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
-  gap: .5em .65em;
+  column-gap: .65em;
   margin-block-start: auto;
   padding-block-start: .75em;
   color: var(--aqua-muted);
@@ -203,8 +219,16 @@
 }
 #cfs-aqua .aqua-y-axis-right { text-align: start; }
 #cfs-aqua .aqua-y-axis span { align-self: start; translate: 0 -50%; white-space: nowrap; }
-#cfs-aqua .aqua-x-axis { grid-column: 2; position: relative; block-size: 1.5em; margin-block-end: .12em; }
-#cfs-aqua .aqua-x-axis span { position: absolute; translate: -50% 0; white-space: nowrap; }
+#cfs-aqua .aqua-x-axis { grid-column: 2; position: relative; block-size: 1.95em; margin-block-end: .12em; }
+#cfs-aqua .aqua-x-axis span { position: absolute; translate: -50% 0; padding-block-start: .44em; white-space: nowrap; }
+#cfs-aqua .aqua-x-axis span::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 50%;
+  block-size: .3em;
+  border-inline-start: 1px solid var(--aqua-line);
+}
 #cfs-aqua .aqua-chart-plot { position: relative; min-inline-size: 0; }
 #cfs-aqua .aqua-detail-window .aqua-trend { display: block; inline-size: 100%; block-size: clamp(7.6rem, 16dvb, 11.2rem); }
 #cfs-aqua .aqua-trend:focus-visible { outline: 2px solid var(--aqua-blue); outline-offset: 2px; }
@@ -241,15 +265,12 @@
 #cfs-aqua .aqua-detail-fields > .aqua-field-panels { padding: var(--detail-padding); }
 
 @container aqua-detail (min-width: 36rem) {
-  #cfs-aqua .aqua-detail-snapshot, #cfs-aqua .aqua-history-charts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #cfs-aqua .aqua-detail-snapshot { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #cfs-aqua .aqua-detail-card[data-section="network"] { grid-column: 1 / -1; }
 }
 @container aqua-detail (min-width: 54rem) {
   #cfs-aqua .aqua-detail-snapshot { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   #cfs-aqua .aqua-detail-card[data-section="network"] { grid-column: auto; }
-}
-@container aqua-detail (min-width: 75rem) {
-  #cfs-aqua .aqua-history-charts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 @media (max-width: 46rem) {

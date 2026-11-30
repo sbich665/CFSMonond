@@ -16,7 +16,10 @@ const props = defineProps({
 })
 const { t, locale } = useLabels()
 const canvas = useTemplateRef('canvas')
+const plotInset = 2
 const plotWidth = ref(0)
+const axisStart = ref(0)
+const axisEnd = ref(0)
 const timeLabelWidth = ref(0)
 const pointerTime = ref(null)
 const keyboardTime = ref(null)
@@ -41,7 +44,6 @@ const timeFormat = computed(() => {
   })
 })
 const timeTicks = computed(() => trendTimeGrid(props.period, plotWidth.value, timeLabelWidth.value))
-const timeLabels = computed(() => timeTicks.value.filter(tick => tick.label))
 let observer
 
 function valueLabel(value, unit = props.unit) {
@@ -54,22 +56,32 @@ function position(time) {
   return (time - props.period.start) / (props.period.end - props.period.start)
 }
 
+function plotX(fraction) {
+  return plotInset + plotWidth.value * fraction
+}
+
 function paint() {
   const target = canvas.value
   if (!target) return
-  const { clientWidth: width, clientHeight: height } = target
-  if (!width || !height) return
-  plotWidth.value = width
+  const bounds = target.getBoundingClientRect()
+  const styles = getComputedStyle(target)
+  const borderStart = parseFloat(styles.borderLeftWidth)
+  const borderEnd = parseFloat(styles.borderRightWidth)
+  const width = bounds.width - borderStart - borderEnd
+  const height = bounds.height - parseFloat(styles.borderTopWidth) - parseFloat(styles.borderBottomWidth)
+  if (width <= 2 * plotInset || height <= 0) return
+  plotWidth.value = width - 2 * plotInset
+  axisStart.value = borderStart + plotInset
+  axisEnd.value = borderEnd + plotInset
   const ratio = Math.min(window.devicePixelRatio || 1, 2)
   target.width = Math.round(width * ratio)
   target.height = Math.round(height * ratio)
   const context = target.getContext('2d')
   if (!context) return
-  const styles = getComputedStyle(target)
   context.font = styles.fontSize + ' ' + styles.fontFamily
   timeLabelWidth.value = Math.ceil(Math.max(...[props.period.start, props.period.end].map(time =>
     context.measureText(timeFormat.value.format(time)).width)))
-  context.scale(ratio, ratio)
+  context.scale(target.width / width, target.height / height)
   context.strokeStyle = styles.getPropertyValue('--aqua-line').trim()
   context.lineWidth = .6
   context.beginPath()
@@ -79,17 +91,12 @@ function paint() {
     context.moveTo(0, y)
     context.lineTo(width, y)
   }
-  context.stroke()
-  for (const { position, major } of timeTicks.value) {
-    if (position === 0 || position === 1) continue
-    const x = position * width
-    context.globalAlpha = major ? .9 : .35
-    context.beginPath()
+  for (const tick of timeTicks.value) {
+    const x = plotX(tick.position)
     context.moveTo(x, 0)
     context.lineTo(x, height)
-    context.stroke()
   }
-  context.globalAlpha = 1
+  context.stroke()
   context.lineJoin = 'round'
   context.lineCap = 'round'
   props.series.forEach((line, index) => {
@@ -105,7 +112,7 @@ function paint() {
         previous = null
         continue
       }
-      const x = 2 + (width - 4) * position(time)
+      const x = plotX(position(time))
       const y = height - 2 - (height - 4) * Math.max(0, Math.min(value / top, 1))
       if (previous === null || time - previous > props.gap) {
         context.moveTo(x, y)
@@ -118,7 +125,7 @@ function paint() {
     context.stroke()
   })
   if (activeTime.value !== null) {
-    const x = 2 + (width - 4) * position(activeTime.value)
+    const x = plotX(position(activeTime.value))
     context.strokeStyle = styles.getPropertyValue('--aqua-muted').trim()
     context.lineWidth = 1
     context.setLineDash([3, 3])
@@ -130,9 +137,10 @@ function paint() {
 }
 
 function seek(event) {
-  if (!sampleTimes.value.length) return
+  if (!sampleTimes.value.length || !plotWidth.value) return
   const bounds = canvas.value.getBoundingClientRect()
-  const target = props.period.start + (props.period.end - props.period.start) * (event.clientX - bounds.left) / bounds.width
+  const fraction = (event.clientX - bounds.left - axisStart.value) / plotWidth.value
+  const target = props.period.start + (props.period.end - props.period.start) * fraction
   pointerTime.value = sampleTimes.value.reduce((nearest, time) =>
     Math.abs(time - target) < Math.abs(nearest - target) ? time : nearest)
 }
@@ -191,8 +199,8 @@ onUnmounted(() => observer.disconnect())
       <div v-if="right.length" class="aqua-y-axis aqua-y-axis-right" aria-hidden="true">
         <span v-for="(value, index) of rightTicks" :key="index">{{ valueLabel(value, '') }}</span>
       </div>
-      <div class="aqua-x-axis" aria-hidden="true">
-        <span v-for="{ time, position } of timeLabels" :key="time" :style="{ left: position * 100 + '%' }">{{ timeFormat.format(time) }}</span>
+      <div class="aqua-x-axis" aria-hidden="true" :style="{ marginInlineStart: axisStart + 'px', marginInlineEnd: axisEnd + 'px' }">
+        <span v-for="{ time, position } of timeTicks" :key="time" :style="{ left: position * 100 + '%' }">{{ timeFormat.format(time) }}</span>
       </div>
     </div>
   </article>

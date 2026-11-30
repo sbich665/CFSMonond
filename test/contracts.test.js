@@ -27,16 +27,16 @@ test('language selection uses the stock choices, stored preference, site default
   assert.equal(resolveLanguage(null, 'auto', ['de']), 'en')
 })
 
-test('detail time marks use clock-aligned major and minor intervals with room for labels', () => {
+test('detail time marks use one clock-aligned interval for labels and grid lines', () => {
   const period = { start: instant + 24_000, end: instant + 624_000 }
   const wide = trendTimeGrid(period, 345, 44)
   const narrow = trendTimeGrid(period, 175, 44)
-  const labels = wide.filter(tick => tick.label)
-  assert.equal(wide[1].time - wide[0].time, 30_000)
-  assert.ok(labels.length > 3 && wide.length > labels.length)
-  assert.ok(wide.every(tick => tick.time % 30_000 === 0))
-  assert.ok(labels.every(tick => tick.position * 345 >= 24 && (1 - tick.position) * 345 >= 24))
-  assert.ok(narrow.filter(tick => tick.label).length < labels.length)
+  assert.equal(wide[1].time - wide[0].time, 180_000)
+  assert.ok(wide.length >= 2 && wide.length <= 4)
+  assert.ok(wide.every(tick => tick.time % 180_000 === 0))
+  assert.ok(wide.every(tick => tick.position * 345 >= 24 && (1 - tick.position) * 345 >= 24))
+  assert.ok(narrow.length < wide.length)
+  assert.deepEqual(trendTimeGrid(period, 80, 65), [{ time: (period.start + period.end) / 2, position: .5 }])
 })
 
 test('GPU data accepts arrays and history JSON, preserves zero readings, and omits placeholders', () => {

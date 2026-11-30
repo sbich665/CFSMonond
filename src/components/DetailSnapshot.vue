@@ -111,7 +111,13 @@ const autoRenewal = computed(() => {
     <section class="aqua-panel aqua-detail-card" data-section="network">
       <h2>{{ t('networkAndBilling') }}</h2>
       <table class="aqua-detail-network">
-        <thead><tr><td></td><th scope="col">{{ t('up') }}</th><th scope="col">{{ t('down') }}</th></tr></thead>
+        <thead>
+          <tr>
+            <td></td>
+            <th scope="col" :aria-label="t('up')" :title="t('up')"><span class="aqua-emoji-arrow" aria-hidden="true">⬆️</span></th>
+            <th scope="col" :aria-label="t('down')" :title="t('down')"><span class="aqua-emoji-arrow" aria-hidden="true">⬇️</span></th>
+          </tr>
+        </thead>
         <tbody>
           <tr v-for="[label, up, down] of transfer" :key="label">
             <th scope="row">{{ t(label) }}</th><td>{{ up }}</td><td>{{ down }}</td>
@@ -123,7 +129,10 @@ const autoRenewal = computed(() => {
           <dt>{{ t('agentLastReport') }}</dt><dd><time :datetime="new Date(lastReport).toISOString()">{{ timeLabel(lastReport) }}</time></dd>
         </div>
         <div v-if="fee"><dt>{{ t('fee') }}</dt><dd>{{ fee }}</dd></div>
-        <div v-if="expiry"><dt>{{ t('expire_date') }}</dt><dd><time :datetime="expiry.date">{{ expiry.date }}</time> <small>{{ expiryText }}</small></dd></div>
+        <div v-if="expiry">
+          <dt>{{ t('expire_date') }}</dt>
+          <dd class="aqua-detail-expiry"><time :datetime="expiry.date">{{ expiry.date }}</time><small>{{ expiryText }}</small></dd>
+        </div>
         <div v-if="autoRenewal"><dt>{{ t('auto_renewal') }}</dt><dd>{{ autoRenewal }}</dd></div>
       </dl>
     </section>

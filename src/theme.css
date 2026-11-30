@@ -501,17 +501,27 @@ body {
 #cfs-aqua .aqua-node-labels {
   --aqua-label-gap: calc(var(--aqua-column-gap) / 1.5);
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  flex-wrap: nowrap;
+  justify-content: safe flex-end;
   align-items: center;
   gap: var(--aqua-label-gap);
   min-inline-size: 0;
-  max-inline-size: calc(42 * var(--card-unit));
+  max-inline-size: calc(45 * var(--card-unit));
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+  padding-block: 1px;
   font-size: var(--aqua-reading-size);
   color: var(--aqua-muted);
 }
-#cfs-aqua .aqua-node-labels .aqua-label-badge { flex: none; max-inline-size: 100%; }
-#cfs-aqua :is(.aqua-node-labels .aqua-label-badge, .aqua-agent, .aqua-arch) {
+#cfs-aqua .aqua-node-labels .aqua-label-badge {
+  flex: 0 1 auto;
+  min-inline-size: calc(1.6em + 2px);
+  max-inline-size: 100%;
+}
+#cfs-aqua .aqua-node-labels:focus-visible { outline: 1px solid var(--aqua-blue); border-radius: 4px; }
+#cfs-aqua :is(.aqua-agent, .aqua-arch) {
   overflow: visible;
   overflow-wrap: anywhere;
   text-overflow: clip;
@@ -804,16 +814,18 @@ body {
 #cfs-aqua .aqua-wide { grid-column: 1 / -1; }
 #cfs-aqua .aqua-fields { overflow: hidden; }
 #cfs-aqua .aqua-fields > div {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  gap: var(--aqua-column-gap);
-  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .2em var(--aqua-column-gap);
+  align-items: baseline;
   min-height: 27px;
   padding: 4px var(--aqua-gutter);
   font-size: 12px;
 }
-#cfs-aqua .aqua-fields dt { color: var(--aqua-muted); overflow-wrap: anywhere; }
-#cfs-aqua .aqua-fields dd { text-align: right; overflow-wrap: anywhere; }
+#cfs-aqua .aqua-fields :is(dt, dd) { max-inline-size: 100%; overflow-wrap: anywhere; }
+#cfs-aqua .aqua-fields dt { color: var(--aqua-muted); }
+#cfs-aqua .aqua-fields dd { margin-inline-start: auto; text-align: end; }
 #cfs-aqua .aqua-fields > div:not(:first-child) { box-shadow: var(--aqua-rule); }
 #cfs-aqua .aqua-timeout { color: #a03228; font-weight: 600; }
 #cfs-aqua .aqua-sample-grid {
