@@ -101,12 +101,12 @@ onUnmounted(() => media.removeEventListener('change', changeSystem))
     <header class="aqua-toolbar">
       <div class="aqua-brand">
         <SiteMenu :admin-href="themeOptions.show_admin_link ? adminUrl(primary.base) : undefined" />
-        <span>{{ siteName }}</span>
+        <span class="aqua-brand-title" :title="siteName">{{ siteName }}</span>
       </div>
       <Teleport to="#aqua-startup-language" :disabled="!showStartup"><LanguageSelect /></Teleport>
       <button
         v-if="authorized" class="aqua-button" type="button"
-        :aria-expanded="settingsOpen" aria-controls="aqua-settings"
+        :aria-expanded="settingsOpen" aria-controls="aqua-settings" :title="t('settings')"
         @click="settingsOpen = !settingsOpen"
       >{{ t('settings') }}</button>
     </header>

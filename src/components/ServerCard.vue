@@ -163,7 +163,7 @@ function progress(value) {
       <span class="aqua-status"><i class="aqua-lamp" :class="{ 'is-offline': !online }"></i>{{ t(online ? 'online' : 'offline') }}</span>
       <div v-if="ipVersions.length || loadAverage || kernelVersion || agent" class="aqua-server-tags">
         <span v-if="ipVersions.length" class="aqua-ip-tags">
-          <span v-for="version of ipVersions" :key="version" class="aqua-meta-value aqua-ip-tag"
+          <span v-for="version of ipVersions" :key="version" class="aqua-label-badge aqua-ip-tag"
             :title="'IPv' + version + ' ' + t('reachable')">v{{ version }}</span>
         </span>
         <span v-if="loadAverage || kernelVersion" class="aqua-meta-center">
@@ -171,10 +171,10 @@ function progress(value) {
           <span v-if="loadAverage && kernelVersion" class="aqua-meta-separator" aria-hidden="true">|</span>
           <span v-if="kernelVersion" class="aqua-meta-value aqua-server-kernel" :title="t('kernel_version') + ' · ' + kernelVersion">{{ kernelVersion }}</span>
         </span>
-        <span v-if="agent" class="aqua-meta-value aqua-agent" :title="t('agent_version') + ' · ' + agent">{{ agent }}</span>
+        <span v-if="agent" class="aqua-label-badge aqua-agent" :title="t('agent_version') + ' · ' + agent">{{ agent }}</span>
       </div>
       <div v-if="architecture || systemLocation || tags.length || group" class="aqua-server-location">
-        <span v-if="architecture" class="aqua-arch aqua-meta-value" :title="t('architecture') + ' ' + architecture">{{ architecture }}</span>
+        <span v-if="architecture" class="aqua-label-badge aqua-arch" :title="t('architecture') + ' ' + architecture">{{ architecture }}</span>
         <span v-if="systemLocation" class="aqua-system-reading aqua-meta-value" :title="systemLocation">{{ systemLocation }}</span>
         <div v-if="tags.length || group" class="aqua-node-labels" role="group" :aria-label="t(tags.length ? 'tags' : 'server_group')">
           <span v-for="(tag, index) of tags" :key="index" class="aqua-label-badge aqua-node-tag" :title="tag">{{ tag }}</span>
