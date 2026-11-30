@@ -167,11 +167,11 @@ onUnmounted(() => observer.disconnect())
 
 <template>
   <article class="aqua-panel aqua-chart-panel">
-    <h3>{{ title }}</h3>
+    <h3 :title="title">{{ title }}</h3>
     <ul class="aqua-chart-legend">
       <li v-for="(line, index) of series" :key="index">
         <i :style="{ backgroundColor: colors[index % colors.length] }" aria-hidden="true"></i>
-        <span>{{ line.label }}</span>
+        <span :title="line.label">{{ line.label }}</span>
       </li>
     </ul>
     <div class="aqua-chart" :class="{ 'has-right-axis': right.length }" :style="{ '--aqua-tick-intervals': tickIntervals }">

@@ -1,12 +1,35 @@
 export const PROBES = [
-  ['ct', 'custom_ct', 'custom_ct_name', '电信', 'Telecom', ['中国电信', '電信', '中國電信']],
-  ['cu', 'custom_cu', 'custom_cu_name', '联通', 'Unicom', ['中国联通', '聯通', '中國聯通']],
-  ['cm', 'custom_cm', 'custom_cm_name', '移动', 'Mobile', ['中国移动', '移動', '中國移動']],
-  ['bd', 'custom_bd', 'custom_bd_name', 'BGP', 'BGP'],
+  ['ct', 'custom_ct', 'custom_ct_name'],
+  ['cu', 'custom_cu', 'custom_cu_name'],
+  ['cm', 'custom_cm', 'custom_cm_name'],
+  ['bd', 'custom_bd', 'custom_bd_name', 'BGP'],
   ...[1, 2, 3, 4].map(number => [
-    'node_' + number, 'node_' + number, 'node_' + number + '_name', 'Node ' + number, 'Node ' + number
+    'node_' + number, 'node_' + number, 'node_' + number + '_name', 'Node ' + number
   ])
 ]
+
+const carriers = {
+  ct: {
+    names: { zh: '电信', 'zh-TW': '電信', en: 'Telecom', ja: 'テレコム', id: 'Telekom', fr: 'Télécom', es: 'Telecom' },
+    aliases: ['中国电信', '中國電信', '中国電信', 'China Telecom', 'チャイナテレコム']
+  },
+  cu: {
+    names: { zh: '联通', 'zh-TW': '聯通', en: 'Unicom', ja: 'ユニコム', id: 'Unicom', fr: 'Unicom', es: 'Unicom' },
+    aliases: ['中国联通', '中國聯通', '中国聯通', 'China Unicom', 'チャイナユニコム']
+  },
+  cm: {
+    names: { zh: '移动', 'zh-TW': '移動', en: 'Mobile', ja: 'モバイル', id: 'Seluler', fr: 'Mobile', es: 'Móvil' },
+    aliases: ['中国移动', '中國移動', '中国移動', 'China Mobile', 'チャイナモバイル']
+  }
+}
+
+function probeLabelKey(label) {
+  return label.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
+}
+
+const standardCarrierNames = Object.fromEntries(Object.entries(carriers).map(([id, { names, aliases }]) => [
+  id, new Set([...Object.values(names), ...aliases].map(probeLabelKey))
+]))
 
 const WS_FIELDS = [
   'cpu', 'load_avg', 'ram_total', 'ram_used', 'swap_total', 'swap_used', 'disk_total', 'disk_used',
@@ -246,15 +269,13 @@ export function probeWindows(ping, loss, window) {
   }))
 }
 
-const traditionalCarriers = { ct: '電信', cu: '聯通', cm: '移動' }
-
 export function probeName(probe, config, locale) {
-  const [id, , field, zh, en, aliases] = probe
+  const [id, , field, fallback] = probe
   const configured = config[field]
-  const label = typeof configured === 'string' ? configured.trim() : ''
-  const fallback = locale === 'zh' ? zh : locale === 'zh-TW' ? traditionalCarriers[id] ?? zh : en
-  if (!label || (locale !== 'zh' && (label === zh || aliases?.includes(label)))) return fallback
-  return configured
+  const label = typeof configured === 'string' ? probeLabelKey(configured) : ''
+  if (label && !standardCarrierNames[id]?.has(label)) return configured
+  const names = carriers[id]?.names
+  return names?.[locale] ?? names?.en ?? fallback
 }
 
 export function probeRows(server, config, timeout, locale, includeTargets = false, windows = null) {

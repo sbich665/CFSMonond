@@ -37,6 +37,9 @@ const graphics = computed(() => gpuDevices(props.server.gpu_info).map(gpu => ({
 })))
 const gpuNames = computed(() => graphics.value.map(gpu => gpu.label).join(' / '))
 const lastReport = computed(() => reportTimestamp(props.server))
+const bootLabel = computed(() => timeLabel(boot.value))
+const lastReportLabel = computed(() => timeLabel(lastReport.value))
+const loadAverage = computed(() => props.server.load_avg || props.server.load || '—')
 const uptime = computed(() => {
   const stop = props.online && props.live ? props.now : lastReport.value
   if (boot.value === null || stop === null || stop < boot.value) return '—'
@@ -46,6 +49,9 @@ const uptime = computed(() => {
   return [days && t('days', { days }), (days || hours) && t('hours', { hours }), t('minutes', { minutes: minutes % 60 })]
     .filter(Boolean).join(' ')
 })
+const uptimeTitle = computed(() => (!props.live || !props.online) && lastReport.value
+  ? uptime.value + ' · ' + t('uptimeAtLastReport')
+  : uptime.value)
 const transfer = computed(() => [
   ['realtimeNetwork', 'net_out_speed', 'net_in_speed', '/s'],
   ...(props.switches.show_tf === false ? [] : [
@@ -79,50 +85,55 @@ const autoRenewal = computed(() => {
 <template>
   <div class="aqua-detail-snapshot">
     <section class="aqua-panel aqua-detail-card" data-section="identity">
-      <h2>{{ t('serverBasics') }}</h2>
+      <h2 :title="t('serverBasics')">{{ t('serverBasics') }}</h2>
       <dl class="aqua-detail-spec">
         <div>
-          <dt>{{ t('serverStatus') }}</dt>
-          <dd><span class="aqua-status"><i class="aqua-lamp" :class="{ 'is-offline': !online }"></i>{{ t(online ? 'online' : 'offline') }}</span></dd>
+          <dt :title="t('serverStatus')">{{ t('serverStatus') }}</dt>
+          <dd :title="t(online ? 'online' : 'offline')"><span class="aqua-status"><i class="aqua-lamp" :class="{ 'is-offline': !online }"></i>{{ t(online ? 'online' : 'offline') }}</span></dd>
         </div>
         <div v-for="[label, value] of identity" :key="label">
-          <dt>{{ t(label) }}</dt><dd>{{ value || '—' }}</dd>
+          <dt :title="t(label)">{{ t(label) }}</dt><dd :title="value || undefined">{{ value || '—' }}</dd>
         </div>
-        <div v-if="gpuNames"><dt>GPU</dt><dd>{{ gpuNames }}</dd></div>
-        <div><dt>{{ t('boot') }}</dt><dd><time v-if="boot" :datetime="new Date(boot).toISOString()">{{ timeLabel(boot) }}</time><span v-else>—</span></dd></div>
+        <div v-if="gpuNames"><dt>GPU</dt><dd :title="gpuNames">{{ gpuNames }}</dd></div>
+        <div>
+          <dt :title="t('boot')">{{ t('boot') }}</dt>
+          <dd :title="bootLabel"><time v-if="boot" :datetime="new Date(boot).toISOString()">{{ bootLabel }}</time><span v-else>—</span></dd>
+        </div>
         <div v-if="!online && lastReport">
-          <dt>{{ t('lastSeen') }}</dt><dd><time :datetime="new Date(lastReport).toISOString()">{{ timeLabel(lastReport) }}</time></dd>
+          <dt :title="t('lastSeen')">{{ t('lastSeen') }}</dt>
+          <dd :title="lastReportLabel"><time :datetime="new Date(lastReport).toISOString()">{{ lastReportLabel }}</time></dd>
         </div>
         <div v-if="lastReport">
-          <dt>{{ t('agentLastReport') }}</dt><dd><time :datetime="new Date(lastReport).toISOString()">{{ timeLabel(lastReport) }}</time></dd>
+          <dt :title="t('agentLastReport')">{{ t('agentLastReport') }}</dt>
+          <dd :title="lastReportLabel"><time :datetime="new Date(lastReport).toISOString()">{{ lastReportLabel }}</time></dd>
         </div>
       </dl>
     </section>
     <section class="aqua-panel aqua-detail-card" data-section="resources">
-      <h2>{{ t('resourceUsage') }}</h2>
+      <h2 :title="t('resourceUsage')">{{ t('resourceUsage') }}</h2>
       <dl class="aqua-detail-spec">
-        <div v-for="{ label, capacity, usage } of capacities" :key="label" class="aqua-detail-capacity">
-          <dt>{{ t(label) }}</dt><dd>{{ capacity }}</dd>
+        <div v-for="{ label, capacity, usage } of capacities" :key="label">
+          <dt :title="t(label)">{{ t(label) }}</dt><dd :title="capacity">{{ capacity }}</dd>
           <dd v-if="usage !== null" class="aqua-detail-gauge">
             <progress :value="usage" max="100" :aria-label="t(label)"></progress><span>{{ percentLabel(usage) }}</span>
           </dd>
         </div>
-        <div><dt>{{ t('load_avg') }}</dt><dd>{{ server.load_avg || server.load || '—' }}</dd></div>
-        <div><dt>{{ t('uptime') }}</dt><dd :title="(!live || !online) && lastReport ? t('uptimeAtLastReport') : undefined">{{ uptime }}</dd></div>
+        <div><dt :title="t('load_avg')">{{ t('load_avg') }}</dt><dd :title="loadAverage">{{ loadAverage }}</dd></div>
+        <div><dt :title="t('uptime')">{{ t('uptime') }}</dt><dd :title="uptimeTitle">{{ uptime }}</dd></div>
       </dl>
     </section>
     <section class="aqua-panel aqua-detail-card" data-section="network">
-      <h2>{{ t('networkAndBilling') }}</h2>
+      <h2 :title="t('networkAndBilling')">{{ t('networkAndBilling') }}</h2>
       <div class="aqua-detail-network-scroll">
         <table class="aqua-detail-network">
           <tbody>
             <tr v-for="[label, up, down] of transfer" :key="label">
-              <th scope="row">{{ t(label) }}</th>
+              <th scope="row"><span :title="t(label)">{{ t(label) }}</span></th>
               <td v-for="[direction, arrow, reading] of [['up', '⬆️', up], ['down', '⬇️', down]]" :key="direction">
                 <span class="aqua-detail-transfer" :title="t(direction)">
                   <span class="aqua-emoji-arrow" aria-hidden="true">{{ arrow }}</span>
                   <span class="aqua-sr-only">{{ t(direction) }} </span>
-                  <span>{{ reading }}</span>
+                  <span :title="reading">{{ reading }}</span>
                 </span>
               </td>
             </tr>
@@ -130,21 +141,23 @@ const autoRenewal = computed(() => {
         </table>
       </div>
       <dl v-if="fee || expiry || autoRenewal" class="aqua-detail-spec">
-        <div v-if="fee"><dt>{{ t('fee') }}</dt><dd>{{ fee }}</dd></div>
+        <div v-if="fee"><dt :title="t('fee')">{{ t('fee') }}</dt><dd :title="fee">{{ fee }}</dd></div>
         <div v-if="expiry">
-          <dt>{{ t('expire_date') }}</dt>
-          <dd class="aqua-detail-expiry"><time :datetime="expiry.date">{{ expiry.date }}</time><small>{{ expiryText }}</small></dd>
+          <dt :title="t('expire_date')">{{ t('expire_date') }}</dt>
+          <dd class="aqua-detail-expiry" :title="expiry.date + ' ' + expiryText"><time :datetime="expiry.date">{{ expiry.date }}</time><small>{{ expiryText }}</small></dd>
         </div>
-        <div v-if="autoRenewal"><dt>{{ t('auto_renewal') }}</dt><dd>{{ autoRenewal }}</dd></div>
+        <div v-if="autoRenewal"><dt :title="t('auto_renewal')">{{ t('auto_renewal') }}</dt><dd :title="autoRenewal">{{ autoRenewal }}</dd></div>
       </dl>
     </section>
     <section v-if="graphics.length" class="aqua-panel aqua-detail-card" data-section="gpu">
-      <h2>{{ t('gpuInformation') }}</h2>
+      <h2 :title="t('gpuInformation')">{{ t('gpuInformation') }}</h2>
       <div class="aqua-detail-gpu-list">
         <div v-for="gpu of graphics" :key="gpu.key" class="aqua-detail-gpu-device">
-          <h3>{{ gpu.label }}</h3>
+          <h3 :title="gpu.label">{{ gpu.label }}</h3>
           <dl v-if="gpu.readings.length" class="aqua-detail-gpu-readings">
-            <div v-for="[label, value] of gpu.readings" :key="label"><dt>{{ t(label) }}</dt><dd>{{ value }}</dd></div>
+            <div v-for="[label, value] of gpu.readings" :key="label">
+              <dt :title="t(label)">{{ t(label) }}</dt><dd :title="value">{{ value }}</dd>
+            </div>
           </dl>
         </div>
       </div>

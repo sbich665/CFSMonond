@@ -7,10 +7,10 @@ defineProps({
 
 <template>
   <section v-if="rows.length" class="aqua-panel aqua-section">
-    <h2>{{ title }}</h2>
+    <h2 :title="title">{{ title }}</h2>
     <dl class="aqua-fields">
       <div v-for="[key, label, value] of rows" :key="key" :data-field="key">
-        <dt>{{ label }}</dt><dd>{{ value }}</dd>
+        <dt :title="label">{{ label }}</dt><dd :title="value">{{ value }}</dd>
       </div>
     </dl>
   </section>

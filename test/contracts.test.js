@@ -338,9 +338,19 @@ test('probe names localize standard carriers and honor custom labels', () => {
     custom_bd_name: 'Transit BGP', node_1_name: '新加坡专线'
   }
   const names = (settings, locale) => probeRows(server, settings, '', locale).map(row => row.name)
-  assert.deepEqual(names(config, 'en'), ['Telecom', 'Unicom', 'Mobile', 'Transit BGP', '新加坡专线'])
-  assert.deepEqual(names(config, 'zh'), ['电信', '中国联通', '中國移動', 'Transit BGP', '新加坡专线'])
+  for (const [locale, expected] of Object.entries({
+    zh: ['电信', '联通', '移动'],
+    'zh-TW': ['電信', '聯通', '移動'],
+    en: ['Telecom', 'Unicom', 'Mobile'],
+    ja: ['テレコム', 'ユニコム', 'モバイル'],
+    id: ['Telekom', 'Unicom', 'Seluler'],
+    fr: ['Télécom', 'Unicom', 'Mobile'],
+    es: ['Telecom', 'Unicom', 'Móvil']
+  })) {
+    assert.deepEqual(names(config, locale), [...expected, 'Transit BGP', '新加坡专线'])
+  }
   assert.deepEqual(names({}, 'en'), ['Telecom', 'Unicom', 'Mobile', 'BGP', 'Node 1'])
+  assert.equal(names({ ...config, custom_ct_name: '  China  Telecom  ' }, 'zh')[0], '电信')
   assert.equal(names({ ...config, custom_ct_name: '电信 CN2' }, 'en')[0], '电信 CN2')
 })
 

@@ -29,6 +29,7 @@ const overviewRow = computed(() => site?.list?.servers.find(row => String(row.id
 const dialog = useTemplateRef('dialog')
 const fieldsOpen = ref(false)
 const server = shallowRef(null)
+const serverTitle = computed(() => server.value?.name || overviewRow.value?.name || id)
 const history = shallowRef([])
 const liveRows = shallowRef([])
 const now = ref(Date.now())
@@ -43,7 +44,6 @@ const socketState = computed(() => states.get(site?.index))
 const live = computed(() => ['live', 'limited'].includes(socketState.value))
 const canUseRange = computed(() => HOURS.filter(hours => hours <= 24 || site?.config?.authorization === true))
 const online = computed(() => server.value ? isOnline(server.value, now.value) : false)
-const names = computed(() => site?.config ?? {})
 const switches = computed(() => ({ ...site?.config, ...server.value?.sysConfig, ...site?.list?.sysConfig }))
 const points = computed(() => {
   const livePoints = realtime.value ? liveRows.value : []
@@ -296,7 +296,7 @@ const fieldSets = computed(() => {
   if (data.sysConfig) result.find(([name]) => name === 'probe')[1].push(
     ...Object.entries(data.sysConfig).map(([key, value]) => ['sysConfig.' + key, t(key), fieldValue(key, value)])
   )
-  const targets = PROBES.flatMap(probe => data[probe[1]] ? [[probe[1], probeName(probe, names.value, locale.value), fieldValue(probe[1], data[probe[1]])]] : [])
+  const targets = PROBES.flatMap(probe => data[probe[1]] ? [[probe[1], probeName(probe, switches.value, locale.value), fieldValue(probe[1], data[probe[1]])]] : [])
   if (targets.length) result.push(['target', targets])
   if (data.disk && typeof data.disk === 'object') {
     result.push(['io', Object.entries(data.disk).map(([key, value]) => ['disk.' + key, t(key), fieldValue(key, value)])])
@@ -313,7 +313,7 @@ const charts = computed(() => {
   const field = (label, key, options) => line(t(label), row => row[key], options)
   const capacity = key => row => percent(number(row[key + '_used']), number(row[key + '_total']))
   const probeLines = prefix => PROBES.map(probe =>
-    line(probeName(probe, names.value, locale.value), row => row[prefix + probe[0]], { probe: true }))
+    line(probeName(probe, switches.value, locale.value), row => row[prefix + probe[0]], { probe: true }))
   const ioLines = [
     ['read_bps'], ['write_bps'], ['read_iops', ' ops/s'], ['write_iops', ' ops/s'], ['await_ms', ' ms'], ['util', '%']
   ].map(([key, unit]) => line(t(key), row => row.disk?.[key], { axis: unit ? 'right' : undefined, unit }))
@@ -349,7 +349,7 @@ const charts = computed(() => {
   <dialog ref="dialog" class="aqua-detail-window" aria-labelledby="aqua-detail-title" closedby="none" @cancel.prevent>
     <header class="aqua-detail-header">
       <button type="button" class="aqua-detail-close" autofocus :aria-label="t('closeDetails')" :title="t('closeDetails')" @click="emit('close')"></button>
-      <h1 id="aqua-detail-title">{{ server?.name || overviewRow?.name || id }}</h1>
+      <h1 id="aqua-detail-title" :title="serverTitle">{{ serverTitle }}</h1>
     </header>
     <div class="aqua-detail-scroll">
       <slot />
@@ -364,11 +364,12 @@ const charts = computed(() => {
         <section class="aqua-detail-history" aria-labelledby="aqua-detail-history-title">
           <div class="aqua-detail-history-bar">
             <div class="aqua-detail-history-heading">
-              <h2 id="aqua-detail-history-title">{{ t('history') }}</h2>
-              <span v-if="!(live && online)" class="aqua-detail-last-report">{{ t('last_updated') }}</span>
+              <h2 id="aqua-detail-history-title" :title="t('history')">{{ t('history') }}</h2>
+              <span v-if="!(live && online)" class="aqua-detail-last-report" :title="t('last_updated')">{{ t('last_updated') }}</span>
               <span v-else-if="realtime" class="aqua-status"><i class="aqua-lamp"></i>{{ t('live') }}</span>
             </div>
-            <label class="aqua-range-label">{{ t('range') }}
+            <label class="aqua-range-label">
+              <span :title="t('range')">{{ t('range') }}</span>
               <select class="aqua-button aqua-range" :value="range" @change="loadHistory(Number($event.target.value))">
                 <option v-for="hours of canUseRange" :key="hours" :value="hours">{{ clockLabel(hours) }}</option>
               </select>
@@ -384,23 +385,23 @@ const charts = computed(() => {
           </div>
         </section>
         <details class="aqua-panel aqua-detail-fields" @toggle="fieldsOpen = $event.target.open">
-          <summary>{{ t('moreFields') }}</summary>
+          <summary :title="t('moreFields')">{{ t('moreFields') }}</summary>
           <div v-if="fieldsOpen" class="aqua-field-panels">
             <FieldPanel v-for="[name, rows] of fieldSets" :key="name" :title="t(name)" :rows="rows" />
             <section v-if="Array.isArray(server.latestReportUpdates) && server.latestReportUpdates.length" class="aqua-panel aqua-section aqua-wide">
-              <h2>{{ t('reports') }}</h2>
+              <h2 :title="t('reports')">{{ t('reports') }}</h2>
               <div v-for="(report, index) of server.latestReportUpdates" :key="index" class="aqua-report">
                 <dl class="aqua-fields">
-                  <div><dt>{{ t('id') }}</dt><dd>{{ report.serverId }}</dd></div>
-                  <div><dt>{{ t('reportTs') }}</dt><dd>{{ timeLabel(report.reportTs) }}</dd></div>
-                  <div><dt>{{ t('reportAge') }}</dt><dd>{{ format(report.reportAgeMs, ' ms') }}</dd></div>
+                  <div><dt :title="t('id')">{{ t('id') }}</dt><dd :title="report.serverId">{{ report.serverId }}</dd></div>
+                  <div><dt :title="t('reportTs')">{{ t('reportTs') }}</dt><dd :title="timeLabel(report.reportTs)">{{ timeLabel(report.reportTs) }}</dd></div>
+                  <div><dt :title="t('reportAge')">{{ t('reportAge') }}</dt><dd :title="format(report.reportAgeMs, ' ms')">{{ format(report.reportAgeMs, ' ms') }}</dd></div>
                 </dl>
                 <div v-if="Array.isArray(report.samples) && report.samples.length" class="aqua-sample-grid">
                   <div v-for="(sample, position) of report.samples" :key="position" class="aqua-sample aqua-panel">
-                    <h3>{{ timeLabel(sample.ts) }}</h3>
+                    <h3 :title="timeLabel(sample.ts)">{{ timeLabel(sample.ts) }}</h3>
                     <dl class="aqua-fields">
                       <div v-for="(value, key) in sample.data || sample.payload || sample.metrics || {}" :key="key">
-                        <dt>{{ t(key) }}</dt><dd>{{ fieldValue(key, value) }}</dd>
+                        <dt :title="t(key)">{{ t(key) }}</dt><dd :title="fieldValue(key, value)">{{ fieldValue(key, value) }}</dd>
                       </div>
                     </dl>
                   </div>
