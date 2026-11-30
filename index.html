@@ -35,7 +35,6 @@
         text-align: center;
       }
       #aqua-startup:not([hidden]) ~ #app { display: none; }
-      #aqua-startup-language { position: absolute; inset-block-start: clamp(.65rem, 3vw, 2rem); inset-inline-end: clamp(.65rem, 3vw, 2rem); }
       @media (prefers-color-scheme: dark) {
         html:not([data-theme="light"]) body:has(#aqua-startup:not([hidden])) {
           background-image: var(--aqua-custom-wallpaper, linear-gradient(156deg, #384b62 8%, #243549 51%, #152232));
@@ -113,7 +112,6 @@
   <body>
     <div id="cfs-aqua">
       <section id="aqua-startup" aria-labelledby="aqua-startup-title" tabindex="-1">
-        <div id="aqua-startup-language"></div>
         <div class="aqua-startup-panel">
           <h1 id="aqua-startup-title" role="status">正在打开监控面板</h1>
           <div class="aqua-startup-track" aria-hidden="true"></div>

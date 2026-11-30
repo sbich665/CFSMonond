@@ -165,21 +165,29 @@ function progress(value) {
       <div v-if="ipVersions.length || loadAverage || kernelVersion || agent" class="aqua-server-tags">
         <span v-if="ipVersions.length" class="aqua-ip-tags">
           <span v-for="version of ipVersions" :key="version" class="aqua-label-badge aqua-ip-tag"
-            :title="'IPv' + version + ' ' + t('reachable')">v{{ version }}</span>
+            :title="'IPv' + version + ' ' + t('reachable')"><span class="aqua-label-text">v{{ version }}</span></span>
         </span>
         <span v-if="loadAverage || kernelVersion" class="aqua-meta-center">
           <span v-if="loadAverage" class="aqua-meta-value aqua-server-load" :title="t('load_avg') + ' · ' + loadAverage">{{ loadAverage }}</span>
           <span v-if="loadAverage && kernelVersion" class="aqua-meta-separator" aria-hidden="true">|</span>
           <span v-if="kernelVersion" class="aqua-meta-value aqua-server-kernel" :title="t('kernel_version') + ' · ' + kernelVersion">{{ kernelVersion }}</span>
         </span>
-        <span v-if="agent" class="aqua-label-badge aqua-agent" :title="t('agent_version') + ' · ' + agent">{{ agent }}</span>
+        <span v-if="agent" class="aqua-label-badge aqua-agent" :title="t('agent_version') + ' · ' + agent">
+          <span class="aqua-label-text">{{ agent }}</span>
+        </span>
       </div>
       <div v-if="architecture || systemLocation || tags.length || group" class="aqua-server-location">
-        <span v-if="architecture" class="aqua-label-badge aqua-arch" :title="t('architecture') + ' ' + architecture">{{ architecture }}</span>
+        <span v-if="architecture" class="aqua-label-badge aqua-arch" :title="t('architecture') + ' ' + architecture">
+          <span class="aqua-label-text">{{ architecture }}</span>
+        </span>
         <span v-if="systemLocation" class="aqua-system-reading aqua-meta-value" :title="systemLocation">{{ systemLocation }}</span>
         <div v-if="tags.length || group" class="aqua-node-labels" role="group" :aria-label="t(tags.length ? 'tags' : 'server_group')">
-          <span v-for="(tag, index) of tags" :key="index" class="aqua-label-badge aqua-node-tag" :title="tag">{{ tag }}</span>
-          <span v-if="group" class="aqua-label-badge aqua-group-tag" :title="t('server_group') + ' · ' + group">{{ group }}</span>
+          <span v-for="(tag, index) of tags" :key="index" class="aqua-label-badge aqua-node-tag" :title="tag">
+            <span class="aqua-label-text">{{ tag }}</span>
+          </span>
+          <span v-if="group" class="aqua-label-badge aqua-group-tag" :title="t('server_group') + ' · ' + group">
+            <span class="aqua-label-text">{{ group }}</span>
+          </span>
         </div>
       </div>
     </header>

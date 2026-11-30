@@ -465,13 +465,19 @@ body {
 #cfs-aqua .aqua-label-badge {
   min-inline-size: 0;
   overflow: hidden;
-  text-overflow: clip;
   border-radius: 4px;
   padding-inline: .3em;
-  line-height: 1.35;
+  line-height: 1.45;
   color: var(--aqua-muted);
   font-weight: 600;
   white-space: nowrap;
+}
+#cfs-aqua .aqua-label-text {
+  display: block;
+  block-size: 1lh;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 #cfs-aqua .aqua-server-tags .aqua-label-badge {
   --aqua-face: linear-gradient(#f6fff9, #d3ede3);
@@ -490,7 +496,7 @@ body {
   border: 0;
   background: none;
   font-size: 19px;
-  line-height: 1.25;
+  line-height: 1.35;
   font-weight: 700;
   color: inherit;
   text-decoration: none;
@@ -598,24 +604,22 @@ body {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   min-width: 0;
-  max-height: 2.3em;
   overflow: hidden;
   overflow-wrap: anywhere;
   white-space: normal;
   text-align: right;
   color: var(--aqua-muted);
   font-size: .92em;
-  line-height: 1.15;
+  line-height: 1.4;
 }
 #cfs-aqua .aqua-cpu-capacity {
   display: flex;
   justify-content: flex-end;
   align-items: center;
   gap: max(.42em, calc(var(--aqua-column-gap) / 1.5));
-  max-height: none;
   white-space: nowrap;
 }
-#cfs-aqua .aqua-measure[data-metric="traffic"] .aqua-measure-capacity { display: block; max-height: none; }
+#cfs-aqua .aqua-measure[data-metric="traffic"] .aqua-measure-capacity { display: block; }
 #cfs-aqua .aqua-os-icon {
   flex: none;
   inline-size: 1.16em;
@@ -732,13 +736,11 @@ body {
   box-shadow: inset 0 1px var(--aqua-glint);
 }
 #cfs-aqua .aqua-path-reading {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  display: block;
   overflow: hidden;
-  line-height: 1.08;
+  line-height: 1.4;
 }
-#cfs-aqua .aqua-path-table tbody th .aqua-path-reading { overflow-wrap: anywhere; }
+#cfs-aqua .aqua-path-table tbody th .aqua-path-reading { block-size: 1lh; overflow-wrap: anywhere; }
 #cfs-aqua .aqua-path-table tr > :last-child { border-right: 0; }
 #cfs-aqua .aqua-path-table thead th {
   color: var(--aqua-muted);
@@ -755,7 +757,7 @@ body {
   align-items: center;
   vertical-align: middle;
 }
-#cfs-aqua .aqua-path-value .aqua-path-reading { display: block; white-space: nowrap; }
+#cfs-aqua .aqua-path-value .aqua-path-reading { white-space: nowrap; }
 #cfs-aqua .aqua-path-value[data-column-readings] {
   display: inline-grid;
   inline-size: 88%;
@@ -905,6 +907,23 @@ body {
   align-items: center;
   gap: var(--aqua-column-gap);
 }
+#cfs-aqua .aqua-overview-notices {
+  position: fixed;
+  z-index: 3;
+  inset-inline-end: var(--aqua-window-inset);
+  inset-block-end: var(--aqua-window-inset);
+  inline-size: max-content;
+  max-inline-size: min(32rem, calc(100% - 2 * var(--aqua-window-inset)));
+  max-block-size: calc(100dvb - 2 * var(--aqua-window-inset));
+  overflow: auto;
+  border: 1px solid var(--aqua-chrome-edge);
+  border-radius: .7em;
+  background: var(--aqua-titlebar);
+  box-shadow: var(--aqua-surface-shadow), 0 .45rem 1.2rem var(--aqua-chrome-shadow);
+}
+#cfs-aqua .aqua-overview-notices:not(:has(> *)) { display: none; }
+#cfs-aqua .aqua-overview-notices > .aqua-state { padding: .6em .9em; }
+#cfs-aqua .aqua-overview-notices > .aqua-state + .aqua-state { box-shadow: var(--aqua-rule); }
 #cfs-aqua .aqua-live-prompt {
   inline-size: min(44ch, calc(100% - 2 * var(--aqua-window-inset)));
   max-block-size: calc(100dvb - 2 * var(--aqua-window-inset));

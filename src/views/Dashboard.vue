@@ -15,7 +15,7 @@ const props = defineProps({ forwardReports: Boolean })
 const emit = defineEmits(['server-report'])
 defineExpose({ resume: site => subscribe(site, true) })
 
-const { sites, startup, entries, serverGroups, serverRegions, overviewFilters, login, list, themeOptions } = useMonitor()
+const { sites, startup, showStartup, entries, serverGroups, serverRegions, overviewFilters, login, list, themeOptions } = useMonitor()
 const { t } = useLabels()
 const search = ref('')
 const sortOptions = [
@@ -180,21 +180,25 @@ onUnmounted(() => { alive = false })
     <input v-model="search" class="aqua-search" type="search" :placeholder="t('search')" :aria-label="t('search')">
   </div>
   <OverviewSummary :now="now" />
-  <template v-for="site of sites" :key="site.index">
-    <p v-if="site.configError || site.listError" class="aqua-state" role="alert">
-      {{ site.base }} · {{ t('loadError') }} · {{ t((site.configError || site.listError).message) }}
-    </p>
-    <p v-else-if="site.config && !canRead(site)" class="aqua-state">
-      {{ site.base }} · {{ t('loginRequired') }} <a v-if="themeOptions.show_admin_link" :href="adminUrl(site.base)">{{ t('admin') }}</a>
-    </p>
-    <LiveStatus v-if="canRead(site)" :state="states.get(site.index)" :source="sites.length > 1 ? site.base : ''" @resume="subscribe(site, true)" />
-  </template>
+  <Teleport to="#cfs-aqua">
+    <div v-show="!showStartup && !forwardReports" class="aqua-overview-notices">
+      <template v-for="site of sites" :key="site.index">
+        <p v-if="site.configError || site.listError" class="aqua-state" role="alert">
+          {{ site.base }} · {{ t('loadError') }} · {{ t((site.configError || site.listError).message) }}
+        </p>
+        <p v-else-if="site.config && !canRead(site)" class="aqua-state">
+          {{ site.base }} · {{ t('loginRequired') }} <a v-if="themeOptions.show_admin_link" :href="adminUrl(site.base)">{{ t('admin') }}</a>
+        </p>
+        <LiveStatus v-if="canRead(site)" :state="states.get(site.index)" :source="sites.length > 1 ? site.base : ''" @resume="subscribe(site, true)" />
+      </template>
+      <p v-if="loading && !entries.length" class="aqua-state" role="status">{{ t('loading') }}</p>
+    </div>
+  </Teleport>
   <LiveTimeoutDialog v-if="timeoutSite" :key="timeoutSite.index"
     :minutes="Number(timeoutSite.config.frontend_ws_timeout_minutes)" :source="sites.length > 1 ? timeoutSite.base : ''"
     @resume="resumeTimedOut(timeoutSite)" @stay-disconnected="stayDisconnected(timeoutSite)"
   />
-  <p v-if="loading && !entries.length" class="aqua-state" role="status">{{ t('loading') }}</p>
-  <p v-else-if="!filtered.length" class="aqua-empty">{{ t('empty') }}</p>
+  <p v-if="!filtered.length && (!loading || entries.length)" class="aqua-empty">{{ t('empty') }}</p>
   <div v-if="filtered.length" ref="cardGrid" class="aqua-server-grid">
     <ServerCard v-for="{ row, site } of filtered" :key="site.index + ':' + row.id" :row="row" :site="site" :now="now" />
   </div>
