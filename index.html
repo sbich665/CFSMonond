@@ -10,6 +10,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title></title>
     <style>
+      #cfs-aqua {
+        --aqua-font-family: "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", system-ui, sans-serif;
+      }
       body:has(#aqua-startup:not([hidden])) {
         margin: 0;
         padding: 0;
@@ -20,6 +23,7 @@
         --startup-surface: repeating-linear-gradient(0deg, #fff2 0 1px, #3543540a 1px 2px, transparent 2px 3px),
           radial-gradient(ellipse at 43% 0, #fff9, transparent 72%), linear-gradient(#fbfcfd, #eef2f6 16%, #dfe5ec 47%, #c4cedb 89%, #aebbcd);
         --startup-ink: #263649;
+        --startup-recovery-delay: 12s;
         display: grid;
         position: relative;
         grid-template: minmax(0, 1fr) auto minmax(0, 1fr) / minmax(0, 1fr);
@@ -31,7 +35,8 @@
         scrollbar-gutter: stable both-edges;
         padding: clamp(.65rem, 3vw, 2rem);
         color: var(--aqua-ink, var(--startup-ink));
-        font: 14px/1.5 var(--aqua-font-family, "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif);
+        font: 14px/1.5 var(--aqua-font-family);
+        font-synthesis: none;
         text-align: center;
       }
       #aqua-startup:not([hidden]) ~ #app { display: none; }
@@ -66,7 +71,13 @@
         font-size: clamp(1.1rem, 3vw, 1.4rem); font-weight: 600; line-height: 1.35;
         letter-spacing: normal; overflow-wrap: anywhere;
       }
+      #aqua-startup:not([data-localized]) #aqua-startup-title {
+        opacity: 0;
+        animation: aqua-startup-copy 0s var(--startup-recovery-delay) forwards;
+      }
+      @keyframes aqua-startup-copy { to { opacity: 1; } }
       #aqua-startup .aqua-startup-track {
+        box-sizing: border-box;
         overflow: hidden;
         margin: 1em auto 0;
         inline-size: min(100%, 14rem);
@@ -86,7 +97,7 @@
       }
       @keyframes aqua-startup-flow { to { background-position: 2em 0; } }
       @media (prefers-reduced-motion: reduce) { #aqua-startup .aqua-startup-track::before { animation: none; } }
-      #aqua-startup .aqua-startup-recovery { display: grid; justify-items: center; grid-template-rows: 0fr; visibility: hidden; animation: aqua-startup-help 0s 12s forwards; }
+      #aqua-startup .aqua-startup-recovery { display: grid; justify-items: center; grid-template-rows: 0fr; visibility: hidden; animation: aqua-startup-help 0s var(--startup-recovery-delay) forwards; }
       #aqua-startup .aqua-startup-recovery > div { overflow: hidden; min-height: 0; }
       @keyframes aqua-startup-help { to { visibility: visible; grid-template-rows: 1fr; } }
       #aqua-startup[data-failed] .aqua-startup-recovery { animation: none; visibility: visible; grid-template-rows: 1fr; }
@@ -103,7 +114,7 @@
       }
       #aqua-startup-gate > section { margin: 1em 0 0; padding: .6em; }
     </style>
-    <script type="module" crossorigin src="./assets/index-7SXJVj1Y.js"></script>
+    <script type="module" crossorigin src="./assets/index-BR7wP2sR.js"></script>
   </head>
   <body>
     <div id="cfs-aqua">
