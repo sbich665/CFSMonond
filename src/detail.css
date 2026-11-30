@@ -118,7 +118,7 @@
   gap: .2em var(--aqua-column-gap);
 }
 #cfs-aqua .aqua-detail-spec > div { padding-block: .52em; }
-#cfs-aqua .aqua-detail-spec > div:has(> dd > time) { grid-template-columns: minmax(0, 1fr) fit-content(72%); }
+#cfs-aqua .aqua-detail-window .aqua-detail-spec > div:has(> dd > time) { grid-template-columns: minmax(0, 1fr) fit-content(72%); }
 #cfs-aqua .aqua-detail-spec > div + div { box-shadow: var(--aqua-rule); }
 #cfs-aqua .aqua-detail-spec dt, #cfs-aqua .aqua-detail-network th { color: var(--aqua-muted); font-weight: 500; }
 #cfs-aqua .aqua-detail-spec dd { text-align: end; font-weight: 600; }
