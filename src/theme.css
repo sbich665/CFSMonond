@@ -293,6 +293,7 @@ body {
   #cfs-aqua .aqua-overview-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 #cfs-aqua .aqua-overview-summary {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--aqua-section-gap);
@@ -312,6 +313,51 @@ body {
   border-radius: .65em;
   font-size: clamp(.64rem, .57rem + .18cqi, .75rem);
   white-space: nowrap;
+}
+#cfs-aqua .aqua-summary-panel:focus-visible {
+  outline: 2px solid var(--aqua-blue);
+  outline-offset: 2px;
+}
+#cfs-aqua .aqua-summary-tooltip {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: 100%;
+  inline-size: max-content;
+  max-inline-size: min(100%, 32rem);
+  padding-block-start: .3em;
+}
+#cfs-aqua [data-summary="realtimeNetwork"] > .aqua-summary-tooltip {
+  inset-inline-start: 50%;
+  translate: -50% 0;
+}
+#cfs-aqua [data-summary="trafficSummary"] > .aqua-summary-tooltip { inset-inline-end: 0; }
+#cfs-aqua .aqua-summary-tooltip-panel {
+  padding: .55em .7em;
+  font-size: clamp(.72rem, .66rem + .2cqi, .84rem);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#cfs-aqua .aqua-summary-tooltip-title { font-weight: 700; }
+#cfs-aqua .aqua-summary-tooltip-panel table { inline-size: 100%; border-collapse: collapse; margin-block-start: .24em; }
+#cfs-aqua .aqua-summary-tooltip-panel :is(th, td) { padding: .25em .42em; text-align: end; }
+#cfs-aqua .aqua-summary-tooltip-panel tbody th { padding-inline-start: 0; text-align: start; }
+#cfs-aqua .aqua-summary-tooltip-panel tbody td { white-space: nowrap; }
+#cfs-aqua .aqua-summary-tooltip-panel thead { color: var(--aqua-muted); }
+#cfs-aqua .aqua-summary-tooltip-panel tbody tr { box-shadow: var(--aqua-rule); }
+#cfs-aqua .aqua-summary-tooltip-report { margin-block-start: .28em; color: var(--aqua-muted); }
+#cfs-aqua .aqua-summary-tooltip-label { display: none; }
+@container (inline-size < 30em) {
+  #cfs-aqua .aqua-summary-tooltip { inline-size: 100%; }
+  #cfs-aqua .aqua-summary-tooltip-panel :is(table, tbody, tr, th) { display: block; }
+  #cfs-aqua .aqua-summary-tooltip-panel thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  #cfs-aqua .aqua-summary-tooltip-panel tbody td {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: .6em;
+    padding: .18em 0;
+  }
+  #cfs-aqua .aqua-summary-tooltip-label { display: block; color: var(--aqua-muted); text-align: start; white-space: normal; }
 }
 #cfs-aqua :is(.aqua-summary-fields, .aqua-summary-fields > div) {
   display: flex;
@@ -592,7 +638,7 @@ body {
 #cfs-aqua .aqua-measure {
   display: grid;
   min-block-size: 2.24em;
-  grid-template-columns: min(4.25em, 22%) minmax(0, 1fr) min(3.7em, 19%) min(42%, 12em);
+  grid-template-columns: min(5.75em, 25%) minmax(0, 1fr) min(3.45em, 17%) min(44%, 15em);
   align-items: center;
   column-gap: var(--aqua-column-gap);
   min-width: 0;
@@ -660,7 +706,6 @@ body {
   gap: calc(var(--aqua-network-gutter) / 2) clamp(.1em, .5 * var(--card-unit), .5em);
   font-size: clamp(.645rem, .49rem + .79 * var(--card-unit), .75rem);
 }
-#cfs-aqua:lang(en) .aqua-server-connections { font-size: clamp(.62rem, .42rem + .89 * var(--card-unit), .75rem); }
 #cfs-aqua .aqua-server-connections > div {
   display: flex;
   flex: 1 1 max-content;
@@ -704,10 +749,8 @@ body {
 #cfs-aqua .aqua-transfer-readings {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: calc(var(--aqua-network-gutter) / 1.5);
+  gap: clamp(.3em, .95 * var(--card-unit), .6em);
   min-inline-size: 0;
-  text-align: center;
 }
 #cfs-aqua .aqua-transfer-readings > span { flex: 0 1 max-content; min-inline-size: 0; max-inline-size: 100%; }
 #cfs-aqua .aqua-transfer-readings b { display: block; }
@@ -749,7 +792,14 @@ body {
   background: var(--aqua-control);
   font-weight: 600;
 }
-#cfs-aqua .aqua-path-table thead .aqua-path-reading { white-space: nowrap; }
+/* Keep translated captions from changing the probe lane widths. */
+#cfs-aqua .aqua-path-table :is(thead, .aqua-timeout) .aqua-path-reading {
+  contain: inline-size;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#cfs-aqua .aqua-path-table thead .aqua-path-reading { min-inline-size: 6ch; }
+#cfs-aqua .aqua-path-table thead .aqua-path-delay .aqua-path-reading { min-inline-size: 7ch; }
 #cfs-aqua .aqua-path-table thead th:first-child { width: 33%; }
 #cfs-aqua .aqua-path-table thead .aqua-path-delay { width: 39%; }
 #cfs-aqua .aqua-path-trends thead th:first-child { width: 26%; }
@@ -760,6 +810,7 @@ body {
   vertical-align: middle;
 }
 #cfs-aqua .aqua-path-value .aqua-path-reading { white-space: nowrap; }
+#cfs-aqua .aqua-timeout > .aqua-path-value { display: block; }
 #cfs-aqua .aqua-path-value[data-column-readings] {
   display: inline-grid;
   inline-size: 88%;

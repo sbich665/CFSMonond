@@ -2,7 +2,6 @@
 import { computed, inject } from 'vue'
 import { ReportClockKey } from '../composables/usePageActivity.js'
 import { useLabels } from '../utils/i18n.js'
-import { timeLabel } from '../utils/metrics.js'
 
 const props = defineProps({ timestamp: { type: Number, required: true } })
 const clock = inject(ReportClockKey)
@@ -16,9 +15,8 @@ const formatted = computed(() => {
   return t('reportDaysAgo', { count: Math.floor(seconds / 86400) })
 })
 const iso = computed(() => new Date(props.timestamp).toISOString())
-const title = computed(() => t('agentLastReport') + ' · ' + timeLabel(props.timestamp))
 </script>
 
 <template>
-  <time class="aqua-report-age" :datetime="iso" :title="title">{{ formatted }}</time>
+  <time class="aqua-report-age" :datetime="iso">{{ formatted }}</time>
 </template>

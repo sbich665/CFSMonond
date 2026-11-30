@@ -40,11 +40,11 @@ const columns = computed(() => {
     >
       <thead>
         <tr>
-          <th scope="col"><span class="aqua-path-reading">{{ t('line') }}</span></th>
+          <th scope="col"><span class="aqua-path-reading" :title="t('line')">{{ t('line') }}</span></th>
           <th scope="col" class="aqua-path-delay">
             <span class="aqua-path-reading" :title="t('latestDelay')">{{ t('delay') }}</span>
           </th>
-          <th scope="col"><span class="aqua-path-reading" :title="column.lossAverages ? t('avgLoss') : undefined">{{ t(column.lossAverages ? 'avgLossShort' : 'loss') }}</span></th>
+          <th scope="col"><span class="aqua-path-reading" :title="t(column.lossAverages ? 'avgLoss' : 'loss')">{{ t(column.lossAverages ? 'avgLossShort' : 'loss') }}</span></th>
         </tr>
       </thead>
       <tbody>

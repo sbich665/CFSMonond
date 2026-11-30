@@ -1,13 +1,14 @@
 <script setup>
-import { computed, watch } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 import ReportAge from './ReportAge.vue'
 import { useMonitor } from '../composables/useMonitor.js'
 import { useLabels } from '../utils/i18n.js'
-import { bytes, format, overviewStats, reportTimestamp, trafficBreakdown } from '../utils/metrics.js'
+import { bytes, format, overviewStats, reportTimestamp, timeLabel, trafficBreakdown } from '../utils/metrics.js'
 
 const props = defineProps({ now: { type: Number, required: true } })
 const { entries, ratePeaks, themeOptions } = useMonitor()
 const { t } = useLabels()
+const tooltip = shallowRef(null)
 const stats = computed(() => overviewStats(entries.value, props.now))
 const lastReport = computed(() => entries.value.reduce((latest, { row }) => {
   const timestamp = reportTimestamp(row)
@@ -47,10 +48,12 @@ function trafficValues(traffic) {
 }
 
 function readingPair(first, second, labels) {
+  const details = [first?.title ?? t('notReported'), second?.title ?? t('notReported')]
   return {
     left: first?.value ?? '—',
     right: second?.value ?? '—',
-    title: labels[0] + ' ' + (first?.title ?? t('notReported')) + ' · ' + labels[1] + ' ' + (second?.title ?? t('notReported'))
+    details,
+    description: labels[0] + ' ' + details[0] + ' · ' + labels[1] + ' ' + details[1]
   }
 }
 
@@ -74,10 +77,27 @@ const pairPanels = computed(() => {
   const traffic = ['total', ...directions.value]
     .filter(key => boot[key] || billing[key])
     .map(key => [directionLabels[key], readingPair(boot[key], billing[key], trafficLabels)])
-  return [['realtimeNetwork', rates], ['trafficSummary', traffic]].map(([heading, readings]) => ({
-    heading, readings, title: readings.map(([key, pair]) => t(key) + ' · ' + pair.title).join('\n')
-  }))
+  return [
+    { heading: 'realtimeNetwork', readings: rates, labels: liveLabels },
+    { heading: 'trafficSummary', readings: traffic, labels: trafficLabels }
+  ]
 })
+
+function showTooltip({ heading, readings, labels }) {
+  if (tooltip.value?.heading === heading) return
+  const report = heading === 'realtimeNetwork' && lastReport.value !== null
+    ? t('agentLastReport') + ' · ' + timeLabel(lastReport.value)
+    : ''
+  if (!readings.length && !report) return
+  tooltip.value = {
+    heading, title: t(heading), labels, report,
+    rows: readings.map(([key, pair]) => ({ key, label: t(key), details: pair.details }))
+  }
+}
+
+function hideTooltip(heading) {
+  if (tooltip.value?.heading === heading) tooltip.value = null
+}
 </script>
 
 <template>
@@ -89,26 +109,52 @@ const pairPanels = computed(() => {
         </div>
       </dl>
     </section>
-    <section v-for="{ heading, readings, title } of pairPanels" :key="heading" class="aqua-summary-panel"
-      :data-summary="heading" :aria-label="t(heading)" :title="title || undefined"
+    <section v-for="panel of pairPanels" :key="panel.heading" class="aqua-summary-panel"
+      :data-summary="panel.heading" :aria-label="t(panel.heading)"
+      :aria-describedby="tooltip?.heading === panel.heading ? 'aqua-summary-tooltip-' + panel.heading : undefined"
+      :tabindex="panel.readings.length || (panel.heading === 'realtimeNetwork' && lastReport !== null) ? 0 : undefined"
+      @pointerenter="showTooltip(panel)"
+      @pointerleave="!$event.currentTarget.matches(':focus-visible') && hideTooltip(panel.heading)"
+      @focus="showTooltip(panel)" @blur="!$event.currentTarget.matches(':hover') && hideTooltip(panel.heading)"
+      @keydown.esc.stop="hideTooltip(panel.heading)"
     >
-      <dl v-if="readings.length || (heading === 'realtimeNetwork' && lastReport !== null)" class="aqua-summary-fields"
-        :class="{ 'aqua-summary-rates': heading === 'realtimeNetwork' }">
-        <div v-for="[key, pair] of readings" :key="key" :data-reading="key"
-          :data-rate-side="heading === 'realtimeNetwork' ? (key === directionLabels[directions[0]] ? 'start' : 'end') : undefined">
-          <dt :title="t(key)" :class="{ 'aqua-sr-only': key === 'summaryTotal' }">
+      <dl v-if="panel.readings.length || (panel.heading === 'realtimeNetwork' && lastReport !== null)" class="aqua-summary-fields"
+        :class="{ 'aqua-summary-rates': panel.heading === 'realtimeNetwork' }">
+        <div v-for="[key, pair] of panel.readings" :key="key" :data-reading="key"
+          :data-rate-side="panel.heading === 'realtimeNetwork' ? (key === directionLabels[directions[0]] ? 'start' : 'end') : undefined">
+          <dt :class="{ 'aqua-sr-only': key === 'summaryTotal' }">
             <span v-if="arrows[key]" class="aqua-emoji-arrow" aria-hidden="true">{{ arrows[key] }}</span>
             <span class="aqua-sr-only">{{ t(key) }}</span>
           </dt>
-          <dd class="aqua-truncate" :title="pair.title" :aria-label="pair.title">
+          <dd class="aqua-truncate" :aria-label="pair.description">
             <span data-side="first">{{ pair.left }}</span><span class="aqua-summary-separator"> · </span><span data-side="second">{{ pair.right }}</span>
           </dd>
         </div>
-        <div v-if="heading === 'realtimeNetwork' && lastReport !== null" class="aqua-summary-report">
+        <div v-if="panel.heading === 'realtimeNetwork' && lastReport !== null" class="aqua-summary-report">
           <dt class="aqua-sr-only">{{ t('agentLastReport') }}</dt><dd><ReportAge :timestamp="lastReport" /></dd>
         </div>
       </dl>
       <p v-else class="aqua-summary-empty" :aria-label="t('notReported')">—</p>
+      <div v-if="tooltip?.heading === panel.heading" class="aqua-summary-tooltip">
+        <div :id="'aqua-summary-tooltip-' + panel.heading" class="aqua-panel aqua-summary-tooltip-panel" role="tooltip">
+          <p class="aqua-summary-tooltip-title">{{ tooltip.title }}</p>
+          <table v-if="tooltip.rows.length">
+            <thead>
+              <tr><td></td><th v-for="label of tooltip.labels" :key="label" scope="col">{{ label }}</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="{ key, label, details } of tooltip.rows" :key="key">
+                <th scope="row">{{ label }}</th>
+                <td v-for="(value, index) of details" :key="index">
+                  <span class="aqua-summary-tooltip-label" aria-hidden="true">{{ tooltip.labels[index] }}</span>
+                  <span>{{ value }}</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <p v-if="tooltip.report" class="aqua-summary-tooltip-report">{{ tooltip.report }}</p>
+        </div>
+      </div>
     </section>
   </div>
 </template>
