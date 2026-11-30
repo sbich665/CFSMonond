@@ -19,7 +19,6 @@ body {
   background-attachment: fixed;
 }
 #cfs-aqua {
-  --aqua-font-family: "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", system-ui, sans-serif;
   --aqua-ink: #202b3a;
   --aqua-muted: #49596c;
   --aqua-line: #bac3ce;

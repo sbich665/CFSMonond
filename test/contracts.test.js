@@ -10,7 +10,7 @@ import { LANGUAGES, normalizeLanguage, resolveLanguage } from '../src/utils/lang
 import { openLive, socketUrl, subscribedIds } from '../src/utils/live.js'
 import {
   bootTrafficUsage, capacityLabel, capacityRows, expiryInfo, gpuDevices, isOnline, latestReportPatch, overviewStats, probeRows, probeWindows,
-  sortOverviewEntries, trafficBreakdown, uptimeDays
+  shareByteUnits, sortOverviewEntries, trafficBreakdown, uptimeDays
 } from '../src/utils/metrics.js'
 import { osIconUrl } from '../src/utils/osIcon.js'
 
@@ -256,6 +256,15 @@ test('overview traffic rows retain measured usage without a configured quota', (
   assert.equal(bootTrafficUsage(bootOnly), 1536)
   assert.deepEqual(capacityRows(bootOnly).at(-1), ['traffic', null, null, 1])
   assert.equal(bootTrafficUsage({ net_rx: 450, net_tx: null }), null)
+})
+
+test('capacity readings show a shared byte unit after consecutive values', () => {
+  assert.deepEqual(shareByteUnits(['474 GiB', '162 GiB', '500 GiB']), ['474', '162', '500 GiB'])
+  assert.deepEqual(shareByteUnits(['474 GiB', '162 GiB', '1 TiB']), ['474', '162 GiB', '1 TiB'])
+  assert.deepEqual(shareByteUnits(['2 TiB', '162 GiB', '3 TiB']), ['2 TiB', '162 GiB', '3 TiB'])
+  assert.deepEqual(shareByteUnits(['0 B', '512 B', '∞']), ['0', '512 B', '∞'])
+  assert.deepEqual(shareByteUnits(['∞']), ['∞'])
+  assert.equal(capacityLabel(2560, 4096, 1), '2.5 / 4 KiB')
 })
 
 test('displayed traffic totals add up in the same unit and keep reported zeroes', () => {

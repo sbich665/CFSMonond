@@ -5,7 +5,7 @@ import ProbeMatrix from './ProbeMatrix.vue'
 import { useMonitor } from '../composables/useMonitor.js'
 import { useLabels } from '../utils/i18n.js'
 import { bootTrafficUsage, bytes, capacityLabel, capacityRows, epochMillis, expiryInfo, fieldText, format,
-  hasIpVersion, isOnline, number, percent, percentLabel, probeRows, probeWindows, reportTimestamp, timeLabel, uptimeDays } from '../utils/metrics.js'
+  hasIpVersion, isOnline, number, percent, percentLabel, probeRows, probeWindows, reportTimestamp, shareByteUnits, timeLabel, uptimeDays } from '../utils/metrics.js'
 import { osIconUrl } from '../utils/osIcon.js'
 
 const props = defineProps({
@@ -132,7 +132,8 @@ function trafficCapacity(current, limit) {
     [reset ? period + ' · ' + reset : period, current === null ? '' : bytes(current)]
   ].filter(([, value]) => value)
   const limitValue = limit === null ? '∞' : bytes(limit)
-  const capacity = [readings.map(([, value]) => value).join(' · '), limitValue].filter(Boolean).join(' / ')
+  const displayed = shareByteUnits([...readings.map(([, value]) => value), limitValue])
+  const capacity = [displayed.slice(0, -1).join(' · '), displayed.at(-1)].filter(Boolean).join(' / ')
   const capacityTitle = [readings.map(([label, value]) => label + ' ' + value).join(' · '),
     t('traffic_limit') + ' ' + (limit === null ? t('unlimited') : limitValue)].filter(Boolean).join(' / ')
   return { capacity, capacityTitle }

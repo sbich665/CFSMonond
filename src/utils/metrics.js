@@ -80,6 +80,14 @@ export function bytes(value, suffix = '', compact = false) {
   return formatter.format(count / 1024 ** index) + ' ' + byteUnits[index] + suffix
 }
 
+export function shareByteUnits(readings) {
+  return readings.map((reading, index) => {
+    const unitStart = reading.lastIndexOf(' ')
+    return unitStart >= 0 && readings[index + 1]?.endsWith(reading.slice(unitStart))
+      ? reading.slice(0, unitStart) : reading
+  })
+}
+
 export function trafficBreakdown({ download, upload }) {
   if (download === null || upload === null) return null
   const index = byteUnitIndex(download + upload)
@@ -179,8 +187,7 @@ export function capacityLabel(used, total, multiplier) {
   if (used === null) return capacity
   const current = bytes(used * multiplier)
   if (!capacity) return current
-  const [amount, unit] = current.split(' ')
-  return (unit && capacity.endsWith(' ' + unit) ? amount : current) + ' / ' + capacity
+  return shareByteUnits([current, capacity]).join(' / ')
 }
 
 const probeNumber = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })

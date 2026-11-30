@@ -21,6 +21,7 @@ function setLanguage(code) {
   retry.textContent = startupCopy[code][2]
 }
 setLanguage(currentLanguage)
+screen.dataset.localized = ''
 document.getElementById('aqua-startup-hint').hidden = true
 retry.hidden = false
 retry.addEventListener('click', () => window.location.reload())
