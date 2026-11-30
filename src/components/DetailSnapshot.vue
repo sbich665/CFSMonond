@@ -124,22 +124,20 @@ const autoRenewal = computed(() => {
     </section>
     <section class="aqua-panel aqua-detail-card" data-section="network">
       <h2 :title="t('networkAndBilling')">{{ t('networkAndBilling') }}</h2>
-      <div class="aqua-detail-network-scroll">
-        <table class="aqua-detail-network">
-          <tbody>
-            <tr v-for="[label, up, down] of transfer" :key="label">
-              <th scope="row"><span :title="t(label)">{{ t(label) }}</span></th>
-              <td v-for="[direction, arrow, reading] of [['up', '⬆️', up], ['down', '⬇️', down]]" :key="direction">
-                <span class="aqua-detail-transfer" :title="t(direction)">
-                  <span class="aqua-emoji-arrow" aria-hidden="true">{{ arrow }}</span>
-                  <span class="aqua-sr-only">{{ t(direction) }} </span>
-                  <span :title="reading">{{ reading }}</span>
-                </span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <table class="aqua-detail-network">
+        <tbody>
+          <tr v-for="[label, up, down] of transfer" :key="label">
+            <th scope="row"><span :title="t(label)">{{ t(label) }}</span></th>
+            <td v-for="[direction, arrow, reading] of [['up', '⬆️', up], ['down', '⬇️', down]]" :key="direction">
+              <span class="aqua-detail-transfer" :title="t(direction) + ' · ' + reading">
+                <span class="aqua-emoji-arrow" aria-hidden="true">{{ arrow }}</span>
+                <span class="aqua-sr-only">{{ t(direction) }} </span>
+                <span class="aqua-truncate" :title="reading">{{ reading }}</span>
+              </span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
       <dl v-if="fee || expiry || autoRenewal" class="aqua-detail-spec">
         <div v-if="fee"><dt :title="t('fee')">{{ t('fee') }}</dt><dd :title="fee">{{ fee }}</dd></div>
         <div v-if="expiry">

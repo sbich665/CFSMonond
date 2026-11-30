@@ -61,6 +61,7 @@ const onlineReadings = computed(() => {
     ['ipv4Only', format(ipv4Only)], ['ipv6Only', format(ipv6Only)], ['dualStack', format(dualStack)]
   ]
 })
+const onlineTitle = computed(() => onlineReadings.value.map(([key, value]) => t(key) + ' ' + value).join(' · '))
 
 const pairPanels = computed(() => {
   const liveLabels = [t('currentRate'), t('peakRate')]
@@ -73,21 +74,23 @@ const pairPanels = computed(() => {
   const traffic = ['total', ...directions.value]
     .filter(key => boot[key] || billing[key])
     .map(key => [directionLabels[key], readingPair(boot[key], billing[key], trafficLabels)])
-  return [['realtimeNetwork', rates], ['trafficSummary', traffic]]
+  return [['realtimeNetwork', rates], ['trafficSummary', traffic]].map(([heading, readings]) => ({
+    heading, readings, title: readings.map(([key, pair]) => t(key) + ' · ' + pair.title).join('\n')
+  }))
 })
 </script>
 
 <template>
   <div class="aqua-overview-summary">
-    <section class="aqua-summary-panel" data-summary="onlineNodes" :aria-label="t('onlineNodes')" tabindex="0">
+    <section class="aqua-summary-panel" data-summary="onlineNodes" :aria-label="t('onlineNodes')" :title="onlineTitle">
       <dl class="aqua-summary-fields">
         <div v-for="[key, value] of onlineReadings" :key="key" :data-reading="key">
-          <dt>{{ t(key) }}</dt><dd>{{ value }}</dd>
+          <dt class="aqua-truncate">{{ t(key) }}</dt><dd class="aqua-truncate">{{ value }}</dd>
         </div>
       </dl>
     </section>
-    <section v-for="[heading, readings] of pairPanels" :key="heading" class="aqua-summary-panel"
-      :data-summary="heading" :aria-label="t(heading)" tabindex="0"
+    <section v-for="{ heading, readings, title } of pairPanels" :key="heading" class="aqua-summary-panel"
+      :data-summary="heading" :aria-label="t(heading)" :title="title || undefined"
     >
       <dl v-if="readings.length || (heading === 'realtimeNetwork' && lastReport !== null)" class="aqua-summary-fields"
         :class="{ 'aqua-summary-rates': heading === 'realtimeNetwork' }">
@@ -97,7 +100,7 @@ const pairPanels = computed(() => {
             <span v-if="arrows[key]" class="aqua-emoji-arrow" aria-hidden="true">{{ arrows[key] }}</span>
             <span class="aqua-sr-only">{{ t(key) }}</span>
           </dt>
-          <dd :title="pair.title" :aria-label="pair.title">
+          <dd class="aqua-truncate" :title="pair.title" :aria-label="pair.title">
             <span data-side="first">{{ pair.left }}</span><span class="aqua-summary-separator"> · </span><span data-side="second">{{ pair.right }}</span>
           </dd>
         </div>

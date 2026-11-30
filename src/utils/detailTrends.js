@@ -6,21 +6,43 @@ export function trendPointPosition(index, count) {
   return count === 1 ? .5 : index / (count - 1)
 }
 
-export function trendTimeGrid(times, width, labelWidth) {
+export function trendTimeLabel(timestamp, hours) {
+  const date = new Date(timestamp)
+  const pad = value => String(value).padStart(2, '0')
+  const time = pad(date.getHours()) + ':' + pad(date.getMinutes())
+  if (hours <= 1) return time + ':' + pad(date.getSeconds())
+  if (hours <= 3) return time
+  return pad(date.getMonth() + 1) + '-' + pad(date.getDate()) + ' ' + time
+}
+
+export function trendTimeGrid(times, width, labelWidth, hours) {
   if (!times.length || width <= 0) return []
   const last = times.length - 1
   const tick = (index, align = 'center') => ({ time: times[index], position: trendPointPosition(index, times.length), align })
   if (!last) return [tick(0)]
-  if (width < 2 * labelWidth + 12) {
+  const labelGap = 16
+  if (width < 2 * labelWidth + labelGap) {
     const middle = Math.floor(last / 2)
     const x = trendPointPosition(middle, times.length) * width
     return [tick(middle, x < labelWidth / 2 ? 'start' : 'center')]
   }
-  const spacing = Math.max(labelWidth + 20, Math.min(width / 3, 96))
-  const step = Math.ceil(last * spacing / width)
-  const edge = Math.max(step, Math.ceil(last * (1.5 * labelWidth + 8) / width))
+
+  // The stock skin uses a category axis with separate tick limits for short and long ranges.
+  const limit = hours <= 3 ? 8 : 12
+  const sampleWidth = width / last
+  const step = Math.max(1, Math.ceil((labelWidth + labelGap) / sampleWidth))
+  const edge = Math.max(1, Math.ceil((1.5 * labelWidth + labelGap) / sampleWidth))
+  const interior = last - 2 * edge
   const ticks = [tick(0, 'start')]
-  for (let index = edge; index <= last - edge; index += step) ticks.push(tick(index))
+  if (interior >= 0) {
+    const count = Math.min(limit - 2, Math.floor(interior / step) + 1)
+    if (count === 1) ticks.push(tick(Math.round(last / 2)))
+    else {
+      for (let index = 0; index < count; index++) {
+        ticks.push(tick(edge + Math.round(interior * index / (count - 1))))
+      }
+    }
+  }
   ticks.push(tick(last, 'end'))
   return ticks
 }

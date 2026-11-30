@@ -5,7 +5,7 @@ import { createMonitor, MonitorKey } from '../src/composables/useMonitor.js'
 import { useConnections } from '../src/composables/usePageActivity.js'
 import { createApi } from '../src/utils/api.js'
 import { adminUrl, normalizeThemeOptions } from '../src/utils/config.js'
-import { mergeReadings, reportRows, trendSeries, trendTicks, trendTimeGrid } from '../src/utils/detailTrends.js'
+import { mergeReadings, reportRows, trendSeries, trendTicks, trendTimeGrid, trendTimeLabel } from '../src/utils/detailTrends.js'
 import { LANGUAGES, normalizeLanguage, resolveLanguage } from '../src/utils/language.js'
 import { openLive, socketUrl, subscribedIds } from '../src/utils/live.js'
 import {
@@ -29,14 +29,29 @@ test('language selection uses the stock choices, stored preference, site default
 
 test('detail charts place time marks on actual samples and preserve single-point and empty ranges', () => {
   const samples = [24_000, 25_000, 81_000, 251_000, 391_000].map(time => instant + time)
-  assert.deepEqual(trendTimeGrid(samples, 345, 44), [
+  assert.deepEqual(trendTimeGrid(samples, 345, 44, 0.167), [
     { time: samples[0], position: 0, align: 'start' },
+    { time: samples[1], position: .25, align: 'center' },
     { time: samples[2], position: .5, align: 'center' },
+    { time: samples[3], position: .75, align: 'center' },
     { time: samples[4], position: 1, align: 'end' }
   ])
-  assert.deepEqual(trendTimeGrid(samples, 95, 44), [{ time: samples[2], position: .5, align: 'center' }])
-  assert.deepEqual(trendTimeGrid([instant], 345, 44), [{ time: instant, position: .5, align: 'center' }])
-  assert.deepEqual(trendTimeGrid([], 345, 44), [])
+  assert.deepEqual(trendTimeGrid(samples, 95, 44, 1), [{ time: samples[2], position: .5, align: 'center' }])
+  assert.deepEqual(trendTimeGrid([instant], 345, 44, 24), [{ time: instant, position: .5, align: 'center' }])
+  assert.deepEqual(trendTimeGrid([], 345, 44, 24), [])
+
+  const dense = Array.from({ length: 120 }, (_, index) => instant + 5000 * index)
+  const short = trendTimeGrid(dense, 1800, 44, 1)
+  const long = trendTimeGrid(dense, 1800, 66, 24)
+  assert.equal(short.length, 8)
+  assert.equal(long.length, 12)
+  assert.ok(trendTimeGrid(dense, 245, 66, 24).length < long.length)
+  for (const tick of long) assert.equal(tick.time, dense[Math.round(tick.position * (dense.length - 1))])
+
+  const date = new Date(2026, 0, 2, 3, 4, 5).getTime()
+  assert.equal(trendTimeLabel(date, 0.167), '03:04:05')
+  assert.equal(trendTimeLabel(date, 3), '03:04')
+  assert.equal(trendTimeLabel(date, 6), '01-02 03:04')
 })
 
 test('GPU data accepts arrays and history JSON, preserves zero readings, and omits placeholders', () => {

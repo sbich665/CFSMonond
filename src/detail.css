@@ -67,7 +67,8 @@
   container: aqua-detail / inline-size;
   min-inline-size: 0;
   min-block-size: 0;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   overscroll-behavior: contain;
   padding: var(--detail-padding);
   background: var(--aqua-content);
@@ -145,20 +146,20 @@
 #cfs-aqua .aqua-detail-gauge progress::-webkit-progress-value { border-radius: 99px; background: var(--aqua-glass); box-shadow: var(--aqua-glass-shadow); }
 #cfs-aqua .aqua-detail-gauge progress::-moz-progress-bar { border-radius: 99px; background: var(--aqua-glass); box-shadow: var(--aqua-glass-shadow); }
 
-#cfs-aqua .aqua-detail-network-scroll {
+#cfs-aqua .aqua-detail-network {
+  inline-size: calc(100% - 2 * var(--detail-padding));
   margin: .22em var(--detail-padding) 0;
-  overflow-x: auto;
+  table-layout: fixed;
+  border-collapse: collapse;
 }
-#cfs-aqua .aqua-detail-network { inline-size: 100%; border-collapse: collapse; }
-#cfs-aqua .aqua-detail-network :is(th, td) { padding: .5em clamp(.16em, .6cqi, .4em); text-align: end; }
-#cfs-aqua .aqua-detail-network :is(th, td):first-child { padding-inline-start: 0; text-align: start; }
+#cfs-aqua .aqua-detail-network :is(th, td) { padding: .5em clamp(.16em, .6cqi, .4em); text-align: start; }
+#cfs-aqua .aqua-detail-network th { padding-inline-start: 0; }
 #cfs-aqua .aqua-detail-network :is(th, td):last-child { padding-inline-end: 0; }
-#cfs-aqua .aqua-detail-network th > span { display: block; contain: inline-size; }
-#cfs-aqua .aqua-detail-network td { inline-size: 36%; white-space: nowrap; font-weight: 600; }
+#cfs-aqua .aqua-detail-network th > span { display: block; }
+#cfs-aqua .aqua-detail-network td { inline-size: min(34%, 16ch); font-weight: 600; }
 #cfs-aqua .aqua-detail-network tbody tr + tr { box-shadow: var(--aqua-rule); }
-#cfs-aqua .aqua-detail-transfer { display: flex; align-items: center; justify-content: space-between; gap: clamp(.18em, .6cqi, .42em); }
-#cfs-aqua .aqua-detail-transfer .aqua-emoji-arrow { font-size: 1em; }
-#cfs-aqua .aqua-detail-network-scroll + dl { margin-inline: var(--detail-padding); padding-inline: 0; box-shadow: var(--aqua-rule); }
+#cfs-aqua .aqua-detail-transfer { display: flex; align-items: center; gap: clamp(.25em, .65cqi, .5em); }
+#cfs-aqua .aqua-detail-network + dl { margin-inline: var(--detail-padding); padding-inline: 0; box-shadow: var(--aqua-rule); }
 
 #cfs-aqua .aqua-detail-card[data-section="gpu"] { grid-column: 1 / -1; }
 #cfs-aqua .aqua-detail-gpu-list {

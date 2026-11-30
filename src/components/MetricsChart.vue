@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
-import { trendPointPosition, trendTicks, trendTimeGrid } from '../utils/detailTrends.js'
+import { trendPointPosition, trendTicks, trendTimeGrid, trendTimeLabel } from '../utils/detailTrends.js'
 import { bytes, format, timeLabel } from '../utils/metrics.js'
 import { useLabels } from '../utils/i18n.js'
 
@@ -14,7 +14,7 @@ const props = defineProps({
   integer: Boolean,
   rightInteger: Boolean
 })
-const { t, locale } = useLabels()
+const { t } = useLabels()
 const canvas = useTemplateRef('canvas')
 const plotInset = 2
 const plotWidth = ref(0)
@@ -37,12 +37,7 @@ const activeReadings = computed(() => props.series.flatMap((line, index) => {
   const point = line.points.find(([time]) => time === activeTime.value)
   return point ? [{ label: line.label, index, reading: valueLabel(point[1], line.unit) }] : []
 }))
-const timeFormat = computed(() => new Intl.DateTimeFormat(locale.value, {
-  ...(props.hours > 3 ? { month: '2-digit', day: '2-digit' } : {}),
-  hour: '2-digit', minute: '2-digit', ...(props.hours <= 1 ? { second: '2-digit' } : {}),
-  hourCycle: 'h23'
-}))
-const timeTicks = computed(() => trendTimeGrid(sampleTimes.value, plotWidth.value, timeLabelWidth.value))
+const timeTicks = computed(() => trendTimeGrid(sampleTimes.value, plotWidth.value, timeLabelWidth.value, props.hours))
 let observer
 
 function valueLabel(value, unit = props.unit) {
@@ -80,7 +75,7 @@ function paint() {
   context.font = styles.fontSize + ' ' + styles.fontFamily
   const times = sampleTimes.value
   timeLabelWidth.value = times.length ? Math.ceil(Math.max(...[times[0], times.at(-1)].map(time =>
-    context.measureText(timeFormat.value.format(time)).width))) : 0
+    context.measureText(trendTimeLabel(time, props.hours)).width))) : 0
   context.scale(target.width / width, target.height / height)
   context.strokeStyle = styles.getPropertyValue('--aqua-line').trim()
   context.lineWidth = .6
@@ -157,7 +152,7 @@ watch(sampleTimes, times => {
   if (pointerTime.value !== null && !times.includes(pointerTime.value)) pointerTime.value = null
   if (keyboardTime.value !== null && !times.includes(keyboardTime.value)) keyboardTime.value = times.at(-1) ?? null
 })
-watch([() => props.series, () => props.gap, timeFormat, activeTime], paint, { flush: 'post' })
+watch([() => props.series, () => props.gap, () => props.hours, activeTime], paint, { flush: 'post' })
 onMounted(() => {
   observer = new ResizeObserver(paint)
   observer.observe(canvas.value)
@@ -202,7 +197,7 @@ onUnmounted(() => observer.disconnect())
       </div>
       <div class="aqua-x-axis" aria-hidden="true" :style="{ marginInlineStart: axisStart + 'px', marginInlineEnd: axisEnd + 'px' }">
         <span v-for="{ time, position, align } of timeTicks" :key="time" :data-align="align"
-          :style="{ left: position * 100 + '%' }">{{ timeFormat.format(time) }}</span>
+          :style="{ left: position * 100 + '%' }">{{ trendTimeLabel(time, hours) }}</span>
       </div>
     </div>
   </article>

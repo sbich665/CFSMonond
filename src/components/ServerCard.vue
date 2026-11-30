@@ -139,10 +139,6 @@ function trafficCapacity(current, limit) {
   return { capacity, capacityTitle }
 }
 
-function capacityText(label) {
-  return label.replaceAll(' ', '\u00a0').replace(/\u00a0([/·])\u00a0/g, ' $1\u00a0')
-}
-
 function progress(value) {
   return (Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0) + '%'
 }
@@ -186,14 +182,14 @@ function progress(value) {
     <div class="aqua-server-body">
       <div v-if="hasNetwork" class="aqua-server-network">
         <dl v-if="connections.length || boot" class="aqua-server-connections">
-          <div v-for="[label, value] of connections" :key="label" class="aqua-connection-count">
+          <div v-for="[label, value] of connections" :key="label" class="aqua-connection-count" :title="label + ' ' + value">
             <dt>{{ label }}</dt><dd><b>{{ value }}</b></dd>
           </div>
-          <div v-if="boot" class="aqua-server-boot">
+          <div v-if="boot" class="aqua-server-boot" :title="t('boot') + ' · ' + boot.label">
             <dt class="aqua-sr-only">{{ t('boot') }}</dt>
             <dd>
-              <time :datetime="boot.iso">{{ boot.label }}</time>
-              <span v-if="uptime && metrics[0]?.key !== 'cpu'" class="aqua-uptime" :title="uptimeTitle"
+              <time class="aqua-truncate" :datetime="boot.iso">{{ boot.label }}</time>
+              <span v-if="uptime && metrics[0]?.key !== 'cpu'" class="aqua-uptime aqua-truncate" :title="uptimeTitle + ' · ' + uptime"
               ><span class="aqua-sr-only">{{ t('uptime') }} </span>{{ uptime }}</span>
             </dd>
           </div>
@@ -204,11 +200,11 @@ function progress(value) {
             <dd class="aqua-transfer-readings">
               <span v-if="direction.speed">
                 <span class="aqua-sr-only">{{ t('speed') }}</span>
-                <b :title="direction.speed">{{ direction.speed }}</b>
+                <b class="aqua-truncate" :title="direction.speed">{{ direction.speed }}</b>
               </span>
               <span v-if="direction.total" class="aqua-transfer-total">
                 <span class="aqua-sr-only">{{ t('transfer') }}</span>
-                <b :title="direction.total">{{ direction.total }}</b>
+                <b class="aqua-truncate" :title="direction.total">{{ direction.total }}</b>
               </span>
             </dd>
           </div>
@@ -216,33 +212,34 @@ function progress(value) {
       </div>
       <div v-if="metrics.length" class="aqua-server-usage">
         <div v-for="metric of metrics" :key="metric.key" class="aqua-measure" :data-metric="metric.key">
-          <span>{{ metric.label }}</span>
+          <span :title="metric.label">{{ metric.label }}</span>
           <span v-if="metric.percent !== null" class="aqua-track" aria-hidden="true"><i :style="{ width: progress(metric.percent) }"></i></span>
           <b v-if="metric.percent !== null" class="aqua-measure-value">{{ percentLabel(metric.percent) }}</b>
-          <span v-if="metric.capacity || (metric.key === 'cpu' && uptime)" class="aqua-measure-capacity"
+          <span v-if="metric.capacity || (metric.key === 'cpu' && uptime)" class="aqua-measure-capacity aqua-truncate"
             :class="{ 'aqua-cpu-capacity': metric.key === 'cpu' }"
             :title="metric.capacityTitle || metric.capacity"
           >
-            <span v-if="metric.key === 'cpu' && uptime" class="aqua-uptime" :title="uptimeTitle"
+            <span v-if="metric.key === 'cpu' && uptime" class="aqua-uptime aqua-truncate" :title="uptimeTitle + ' · ' + uptime"
             ><span class="aqua-sr-only">{{ t('uptime') }} </span>{{ uptime }}</span>
             <img v-if="metric.key === 'cpu' && osIcon && osIcon !== failedOSIcon" :key="osIcon" :src="osIcon"
               class="aqua-os-icon" :title="server.os" alt="" loading="lazy" decoding="async" @error="failedOSIcon = $event.currentTarget.src"
             >
-            {{ capacityText(metric.capacity) }}
+            <span v-if="metric.key === 'cpu' && metric.capacity" class="aqua-truncate">{{ metric.capacity }}</span>
+            <template v-else>{{ metric.capacity }}</template>
           </span>
         </div>
       </div>
       <ProbeMatrix :rows="paths" />
       <footer v-if="expiry || fee" class="aqua-card-billing">
-        <span v-if="expiry" class="aqua-expiry">
+        <span v-if="expiry" class="aqua-expiry aqua-truncate" :title="t('expires') + ' ' + expiry.date + ' · ' + expiryText">
           <span>{{ t('expires') }} <time :datetime="expiry.date">{{ expiry.date }}</time></span>
           <span class="aqua-expiry-days" :class="{ 'aqua-timeout': expiry.days < 0 }">{{ expiryText }}</span>
         </span>
-        <span v-if="fee" class="aqua-card-fee"><span class="aqua-sr-only">{{ t('fee') }} </span><b>{{ fee }}</b></span>
-        <span v-if="renewal">{{ renewal }}</span>
+        <span v-if="fee" class="aqua-card-fee aqua-truncate" :title="fee"><span class="aqua-sr-only">{{ t('fee') }} </span><b>{{ fee }}</b></span>
+        <span v-if="renewal" class="aqua-card-renewal aqua-truncate" :title="renewal">{{ renewal }}</span>
       </footer>
     </div>
-    <p v-if="lastSeen !== null" class="aqua-server-last-seen">
+    <p v-if="lastSeen !== null" class="aqua-server-last-seen aqua-truncate" :title="t('lastSeen') + ' ' + timeLabel(lastSeen)">
       {{ t('lastSeen') }} <time :datetime="new Date(lastSeen).toISOString()">{{ timeLabel(lastSeen) }}</time>
     </p>
   </article>
