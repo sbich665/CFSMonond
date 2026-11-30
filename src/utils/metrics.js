@@ -337,7 +337,18 @@ export function gpuDevices(value) {
       return []
     }
   }
-  return Array.isArray(value) ? value.filter(device => device && typeof device === 'object') : []
+  if (!Array.isArray(value)) return []
+  return value.flatMap((device, index) => {
+    if (!device || typeof device !== 'object' || Array.isArray(device)) return []
+    const id = typeof device.id === 'number' && Number.isFinite(device.id) ? String(device.id) : fieldText(device.id)
+    const name = fieldText(device.name)
+    const readings = Object.fromEntries(['info', 'mem_used', 'mem_total', 'sm_clock', 'power'].map(key => {
+      const reading = number(device[key])
+      return [key, reading !== null && reading >= 0 ? reading : null]
+    }))
+    if (!name && Object.values(readings).every(reading => reading === null)) return []
+    return [{ ...readings, id, key: id || 'index:' + index, label: name || (id ? 'GPU ' + id : 'GPU') }]
+  })
 }
 
 export function latestReportPatch(row, update, messageTimestamp) {

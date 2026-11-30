@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import ProbeMatrix from './ProbeMatrix.vue'
+import ReportAge from './ReportAge.vue'
 import { useMonitor } from '../composables/useMonitor.js'
 import { useLabels } from '../utils/i18n.js'
 import { bootTrafficUsage, bytes, capacityLabel, capacityRows, epochMillis, expiryInfo, fieldText, format,
@@ -16,8 +17,9 @@ const props = defineProps({
 const { themeOptions, sites } = useMonitor()
 const { t, locale, billingUnit } = useLabels()
 const server = computed(() => props.row)
+const lastReport = computed(() => reportTimestamp(server.value))
 const online = computed(() => isOnline(server.value, props.now))
-const lastSeen = computed(() => online.value ? null : reportTimestamp(server.value))
+const lastSeen = computed(() => online.value ? null : lastReport.value)
 const switches = computed(() => props.site.list?.sysConfig ?? {})
 const showTraffic = computed(() => switches.value.show_tf !== false)
 const architecture = computed(() => fieldText(server.value.arch))
@@ -69,7 +71,7 @@ const boot = computed(() => {
   return timestamp === null ? null : {
     label: timeLabel(value),
     iso: new Date(timestamp).toISOString(),
-    days: uptimeDays(timestamp, online.value ? props.now : reportTimestamp(server.value))
+    days: uptimeDays(timestamp, online.value ? props.now : lastReport.value)
   }
 })
 const uptime = computed(() => boot.value?.days == null ? '' : t('days', { days: boot.value.days }))
@@ -131,10 +133,7 @@ function trafficCapacity(current, limit) {
     [reset ? period + ' · ' + reset : period, current === null ? '' : bytes(current)],
     [t('traffic_limit'), limit === null ? '∞' : bytes(limit)]
   ].filter(([, value]) => value)
-  const capacity = readings.map(([, value], index) => {
-    const unit = ' ' + value.split(' ').at(-1)
-    return readings[index + 1]?.[1].endsWith(unit) ? value.slice(0, -unit.length) : value
-  }).join(' / ')
+  const capacity = readings.map(([, value]) => value).join(' / ')
   const capacityTitle = readings.map(([label, value]) => label + ' ' + (value === '∞' ? t('unlimited') : value)).join(' / ')
   return { capacity, capacityTitle }
 }
@@ -220,7 +219,7 @@ function progress(value) {
           <span v-if="metric.percent !== null" class="aqua-track" aria-hidden="true"><i :style="{ width: progress(metric.percent) }"></i></span>
           <b v-if="metric.percent !== null" class="aqua-measure-value">{{ percentLabel(metric.percent) }}</b>
           <span v-if="metric.capacity || (metric.key === 'cpu' && uptime)" class="aqua-measure-capacity"
-            :class="{ 'aqua-cpu-capacity': metric.key === 'cpu' }"
+            :class="{ 'aqua-cpu-capacity': metric.key === 'cpu', 'aqua-memory-capacity': metric.key === 'memory' && lastReport !== null }"
             :title="metric.capacityTitle || metric.capacity"
           >
             <span v-if="metric.key === 'cpu' && uptime" class="aqua-uptime" :title="uptimeTitle"
@@ -228,7 +227,11 @@ function progress(value) {
             <img v-if="metric.key === 'cpu' && osIcon && osIcon !== failedOSIcon" :key="osIcon" :src="osIcon"
               class="aqua-os-icon" :title="server.os" alt="" loading="lazy" decoding="async" @error="failedOSIcon = $event.currentTarget.src"
             >
-            {{ capacityText(metric.capacity) }}
+            <template v-if="metric.key === 'memory' && lastReport !== null">
+              <span>{{ capacityText(metric.capacity) }}</span>
+              <ReportAge :timestamp="lastReport" />
+            </template>
+            <template v-else>{{ capacityText(metric.capacity) }}</template>
           </span>
         </div>
       </div>

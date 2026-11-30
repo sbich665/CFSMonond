@@ -299,14 +299,6 @@ const fieldSets = computed(() => {
   if (data.disk && typeof data.disk === 'object') {
     result.push(['io', Object.entries(data.disk).map(([key, value]) => ['disk.' + key, t(key), fieldValue(key, value)])])
   }
-  if (Object.hasOwn(data, 'gpu_info')) {
-    const gpus = gpuDevices(data.gpu_info)
-    result.push(['GPU', gpus.length ? gpus.flatMap((gpu, index) => [
-      ['gpu.' + index + '.id', 'GPU ID', format(gpu.id)],
-      ['gpu.' + index + '.name', t('name'), format(gpu.name)],
-      ['gpu.' + index + '.info', 'GPU', format(gpu.info, '%')]
-    ]) : [['gpu_info', 'GPU', '—']]])
-  }
   result.push(['fields', Object.entries(data).filter(([key]) => !handled.has(key))
     .map(([key, value]) => [key, t(key), fieldValue(key, value)])])
   return result
@@ -316,29 +308,35 @@ const charts = computed(() => {
   const current = server.value ?? {}
   const rows = points.value
   const line = (label, read, options) => trendSeries(label, read, rows, current, options)
-  const field = (label, key) => line(t(label), row => row[key])
+  const field = (label, key, options) => line(t(label), row => row[key], options)
   const capacity = key => row => percent(number(row[key + '_used']), number(row[key + '_total']))
   const probeLines = prefix => PROBES.map(probe =>
     line(probeName(probe, names.value, locale.value), row => row[prefix + probe[0]], { probe: true }))
   const ioLines = [
     ['read_bps'], ['write_bps'], ['read_iops', ' ops/s'], ['write_iops', ' ops/s'], ['await_ms', ' ms'], ['util', '%']
   ].map(([key, unit]) => line(t(key), row => row.disk?.[key], { axis: unit ? 'right' : undefined, unit }))
-  const gpuById = new Map([...rows, current].flatMap(row =>
-    gpuDevices(row.gpu_info).map(gpu => [String(gpu.id), gpu.name])))
+  const gpuByRow = new Map()
+  const gpuNames = new Map()
+  for (const row of [...rows, current]) {
+    const devices = gpuDevices(row.gpu_info)
+    if (!devices.length) continue
+    gpuByRow.set(row, devices)
+    for (const gpu of devices) gpuNames.set(gpu.key, gpu.label)
+  }
   const list = [
-    { key: 'cpu', title: t('cpu'), unit: '%', max: 100, series: [line('CPU', row => row.cpu)] },
+    { key: 'cpu', title: t('cpuAndProcesses'), unit: '%', max: 100, rightInteger: true, series: [
+      line('CPU', row => row.cpu), field('processCount', 'processes', { axis: 'right', unit: '' })
+    ] },
     { key: 'memory', title: t('memory'), unit: '%', max: 100, series: [line(t('memory'), capacity('ram')), line(t('swap'), capacity('swap'))] },
     { key: 'network', title: t('speed'), unit: 'B/s', series: [field('up', 'net_out_speed'), field('down', 'net_in_speed')] },
     { key: 'io', title: t('io'), unit: 'B/s', optional: true, series: ioLines },
     { key: 'delay', title: t('delay'), unit: ' ms', series: probeLines('ping_') },
     { key: 'loss', title: t('loss'), unit: '%', max: 100, series: probeLines('loss_') },
-    { key: 'process', title: t('processCount'), integer: true, series: [field('processes', 'processes')] },
     { key: 'connection', title: t('connectionCount'), integer: true, series: [field('TCP', 'tcp_conn'), field('UDP', 'udp_conn')] },
-    { key: 'disk', title: t('disk'), unit: '%', max: 100, optional: true, series: [line(t('disk'), capacity('disk'))] },
     { key: 'load', title: t('load_avg'), optional: true, series: [1, 5, 15].map((minutes, index) =>
       line(t('minutes', { minutes }), row => String(row.load_avg ?? row.load ?? '').trim().split(/[\s,]+/)[index])) },
-    { key: 'gpu', title: 'GPU', unit: '%', max: 100, optional: true, series: [...gpuById].map(([id, name]) =>
-      line(name || id, row => gpuDevices(row.gpu_info).find(gpu => String(gpu.id) === id)?.info)) }
+    { key: 'gpu', title: 'GPU', unit: '%', max: 100, optional: true, series: [...gpuNames].map(([key, label]) =>
+      line(label, row => gpuByRow.get(row)?.find(gpu => gpu.key === key)?.info)) }
   ]
   return list.map(chart => ({ ...chart, series: chart.series.filter(line => line.current !== undefined || line.points.length) }))
     .filter(chart => !chart.optional || chart.series.length)
@@ -377,8 +375,9 @@ const charts = computed(() => {
           <p v-if="fetchingHistory" class="aqua-state" role="status">{{ t('loading') }}</p>
           <p v-else-if="historyError" class="aqua-state" role="alert">{{ t('loadError') }} · {{ t(historyError) }}</p>
           <div v-else class="aqua-history-charts">
-            <MetricsChart v-for="{ key, title, unit, max, integer, series } of charts" :key="key" :data-metric="key"
-              :title="title" :unit="unit" :max="max" :integer="integer" :series="series" :period="period" :gap="gap"
+            <MetricsChart v-for="{ key, title, unit, max, integer, rightInteger, series } of charts" :key="key" :data-metric="key"
+              :title="title" :unit="unit" :max="max" :integer="integer" :right-integer="rightInteger"
+              :series="series" :period="period" :gap="gap"
             />
           </div>
         </section>

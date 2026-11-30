@@ -42,12 +42,9 @@ function trafficValues(traffic) {
 }
 
 function readingPair(first, second, labels) {
-  const left = first?.value ?? '—'
-  const right = second?.value ?? '—'
-  const unit = right.slice(right.lastIndexOf(' ') + 1)
   return {
-    left: left.endsWith(' ' + unit) ? left.slice(0, -(unit.length + 1)) : left,
-    right,
+    left: first?.value ?? '—',
+    right: second?.value ?? '—',
     title: labels[0] + ' ' + (first?.title ?? t('notReported')) + ' / ' + labels[1] + ' ' + (second?.title ?? t('notReported'))
   }
 }

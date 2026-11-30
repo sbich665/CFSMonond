@@ -1,6 +1,24 @@
 import { epochMillis, number } from './metrics.js'
 
 export const REALTIME_HOURS = 0.167
+const TIME_STEPS = [5, 10, 15, 20, 30, 60, 120, 180, 240, 300, 600, 900, 1200, 1800,
+  3600, 7200, 10_800, 14_400, 21_600, 43_200, 86_400, 172_800, 259_200, 604_800].map(seconds => seconds * 1000)
+
+export function trendTimeGrid({ start, end }, width, labelWidth) {
+  if (width <= 0 || end <= start) return []
+  const duration = end - start
+  const majorStep = TIME_STEPS.find(step => step * width >= duration * (labelWidth + 12)) ?? TIME_STEPS.at(-1)
+  const minorStep = TIME_STEPS.find(step => majorStep % step === 0 && step * width >= duration * 16) ?? majorStep
+  const ticks = []
+  for (let time = Math.ceil(start / minorStep) * minorStep; time <= end; time += minorStep) {
+    const position = (time - start) / duration
+    const major = time % majorStep === 0
+    const label = major && Math.min(position, 1 - position) * width >= labelWidth / 2 + 2
+    ticks.push({ time, position, major, label })
+  }
+  if (!ticks.some(tick => tick.label)) ticks.push({ time: start + duration / 2, position: .5, major: false, label: true })
+  return ticks
+}
 
 export function reportRows(update, messageTimestamp) {
   if (!Array.isArray(update?.samples)) return []

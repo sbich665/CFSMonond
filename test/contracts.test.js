@@ -5,16 +5,40 @@ import { createMonitor, MonitorKey } from '../src/composables/useMonitor.js'
 import { useConnections } from '../src/composables/usePageActivity.js'
 import { createApi } from '../src/utils/api.js'
 import { adminUrl, normalizeThemeOptions } from '../src/utils/config.js'
-import { mergeReadings, reportRows, trendSeries, trendTicks } from '../src/utils/detailTrends.js'
+import { mergeReadings, reportRows, trendSeries, trendTicks, trendTimeGrid } from '../src/utils/detailTrends.js'
 import { openLive, socketUrl, subscribedIds } from '../src/utils/live.js'
 import {
-  bootTrafficUsage, capacityLabel, capacityRows, expiryInfo, isOnline, latestReportPatch, overviewStats, probeRows, probeWindows,
+  bootTrafficUsage, capacityLabel, capacityRows, expiryInfo, gpuDevices, isOnline, latestReportPatch, overviewStats, probeRows, probeWindows,
   sortOverviewEntries, trafficBreakdown, uptimeDays
 } from '../src/utils/metrics.js'
 import { osIconUrl } from '../src/utils/osIcon.js'
 
 const base = 'https://test-worker.example'
 const instant = Date.parse('2026-11-27T06:30:00Z')
+
+test('detail time marks use clock-aligned major and minor intervals with room for labels', () => {
+  const period = { start: instant + 24_000, end: instant + 624_000 }
+  const wide = trendTimeGrid(period, 345, 44)
+  const narrow = trendTimeGrid(period, 175, 44)
+  const labels = wide.filter(tick => tick.label)
+  assert.equal(wide[1].time - wide[0].time, 30_000)
+  assert.ok(labels.length > 3 && wide.length > labels.length)
+  assert.ok(wide.every(tick => tick.time % 30_000 === 0))
+  assert.ok(labels.every(tick => tick.position * 345 >= 24 && (1 - tick.position) * 345 >= 24))
+  assert.ok(narrow.filter(tick => tick.label).length < labels.length)
+})
+
+test('GPU data accepts arrays and history JSON, preserves zero readings, and omits placeholders', () => {
+  const devices = [{ id: 0, name: 'Test GPU', info: '0', mem_total: '2048', power: false }, { id: 1 }]
+  const [gpu] = gpuDevices(devices)
+  assert.equal(gpu.id, '0')
+  assert.equal(gpu.info, 0)
+  assert.equal(gpu.mem_total, 2048)
+  assert.equal(gpu.power, null)
+  assert.deepEqual(gpuDevices(JSON.stringify(devices)), [gpu])
+  assert.deepEqual(gpuDevices('[{}, {"info":-1}]'), [])
+  assert.deepEqual(gpuDevices('unavailable'), [])
+})
 
 test('detail trends retain each reported sample and merge it with stored history at the same timestamp', () => {
   const rows = reportRows({ samples: [

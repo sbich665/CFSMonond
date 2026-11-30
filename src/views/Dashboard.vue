@@ -1,11 +1,11 @@
 <script setup>
-import { computed, ref, useTemplateRef, watch, watchPostEffect, onUnmounted } from 'vue'
+import { computed, onUnmounted, provide, ref, useTemplateRef, watch, watchPostEffect } from 'vue'
 import LiveStatus from '../components/LiveStatus.vue'
 import LiveTimeoutDialog from '../components/LiveTimeoutDialog.vue'
 import OverviewSummary from '../components/OverviewSummary.vue'
 import ServerCard from '../components/ServerCard.vue'
 import { useMonitor, canRead } from '../composables/useMonitor.js'
-import { createBatchBuffer, useConnections, usePageActivity } from '../composables/usePageActivity.js'
+import { ReportClockKey, createBatchBuffer, useConnections, usePageActivity } from '../composables/usePageActivity.js'
 import { adminUrl } from '../utils/config.js'
 import { useLabels } from '../utils/i18n.js'
 import { subscribedIds, ID_LIMIT } from '../utils/live.js'
@@ -23,9 +23,12 @@ const sortOptions = [
   ['upload', 'sortUpload'], ['download', 'sortDownload'], ['expiry', 'sortExpiry']
 ]
 const now = ref(Date.now())
+const reportClock = ref(now.value)
+provide(ReportClockKey, reportClock)
 const { states, timeoutSite, prepare, connect, disconnect, showSnapshot, stayDisconnected } = useConnections()
 let alive = true
 let clock
+let reportTimer
 
 const filtered = computed(() => {
   const query = search.value.trim().toLowerCase()
@@ -117,6 +120,8 @@ function subscribe(site, userInitiated = false) {
 
 async function activate(refresh = false) {
   updateClock()
+  reportClock.value = now.value
+  reportTimer = setInterval(() => { reportClock.value = Date.now() }, 1000)
   const readable = sites.filter(canRead)
   if (!readable.length && sites.length === 1 && sites[0].config && !canRead(sites[0])) {
     login(sites[0].base)
@@ -136,6 +141,7 @@ async function activate(refresh = false) {
 
 function suspend() {
   clearTimeout(clock)
+  clearInterval(reportTimer)
   batch.clear()
   disconnect()
 }

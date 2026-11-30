@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useLabels } from '../utils/i18n.js'
-import { bytes, capacityLabel, epochMillis, expiryInfo, format, number, percent, percentLabel, reportTimestamp, timeLabel } from '../utils/metrics.js'
+import { bytes, capacityLabel, epochMillis, expiryInfo, format, gpuDevices, number, percent, percentLabel, reportTimestamp, timeLabel } from '../utils/metrics.js'
 
 const props = defineProps({
   server: { type: Object, required: true }, now: { type: Number, required: true },
@@ -22,6 +22,17 @@ const capacities = computed(() => [
   return [{ label, capacity: capacityLabel(used, total, 1024 ** 2) || '—', usage: percent(used, total) }]
 }))
 const boot = computed(() => epochMillis(props.server.boot_time))
+const graphics = computed(() => gpuDevices(props.server.gpu_info).map(gpu => ({
+  ...gpu,
+  readings: [
+    ['gpuId', gpu.id],
+    ['gpuUsage', gpu.info === null ? '' : format(gpu.info, '%')],
+    ['gpuMemory', capacityLabel(gpu.mem_used, gpu.mem_total, 1024 ** 2)],
+    ['gpuClock', gpu.sm_clock === null ? '' : format(gpu.sm_clock, ' MHz')],
+    ['gpuPower', gpu.power === null ? '' : format(gpu.power, ' W')]
+  ].filter(([, reading]) => reading)
+})))
+const gpuNames = computed(() => graphics.value.map(gpu => gpu.label).join(' / '))
 const lastReport = computed(() => reportTimestamp(props.server))
 const uptime = computed(() => {
   const stop = props.online && props.live ? props.now : lastReport.value
@@ -74,6 +85,8 @@ const autoRenewal = computed(() => {
         <div v-for="[label, value] of identity" :key="label">
           <dt>{{ t(label) }}</dt><dd>{{ value || '—' }}</dd>
         </div>
+        <div><dt>{{ t('boot') }}</dt><dd><time v-if="boot" :datetime="new Date(boot).toISOString()">{{ timeLabel(boot) }}</time><span v-else>—</span></dd></div>
+        <div v-if="gpuNames"><dt>GPU</dt><dd>{{ gpuNames }}</dd></div>
         <div v-if="!online && lastReport">
           <dt>{{ t('lastSeen') }}</dt><dd><time :datetime="new Date(lastReport).toISOString()">{{ timeLabel(lastReport) }}</time></dd>
         </div>
@@ -89,7 +102,6 @@ const autoRenewal = computed(() => {
           </dd>
         </div>
         <div><dt>{{ t('load_avg') }}</dt><dd>{{ server.load_avg || server.load || '—' }}</dd></div>
-        <div><dt>{{ t('boot') }}</dt><dd><time v-if="boot" :datetime="new Date(boot).toISOString()">{{ timeLabel(boot) }}</time><span v-else>—</span></dd></div>
         <div><dt>{{ t('uptime') }}</dt><dd :title="(!live || !online) && lastReport ? t('uptimeAtLastReport') : undefined">{{ uptime }}</dd></div>
       </dl>
     </section>
@@ -108,6 +120,17 @@ const autoRenewal = computed(() => {
         <div v-if="expiry"><dt>{{ t('expire_date') }}</dt><dd><time :datetime="expiry.date">{{ expiry.date }}</time> <small>{{ expiryText }}</small></dd></div>
         <div v-if="autoRenewal"><dt>{{ t('auto_renewal') }}</dt><dd>{{ autoRenewal }}</dd></div>
       </dl>
+    </section>
+    <section v-if="graphics.length" class="aqua-panel aqua-detail-card" data-section="gpu">
+      <h2>{{ t('gpuInformation') }}</h2>
+      <div class="aqua-detail-gpu-list">
+        <div v-for="gpu of graphics" :key="gpu.key" class="aqua-detail-gpu-device">
+          <h3>{{ gpu.label }}</h3>
+          <dl v-if="gpu.readings.length" class="aqua-detail-gpu-readings">
+            <div v-for="[label, value] of gpu.readings" :key="label"><dt>{{ t(label) }}</dt><dd>{{ value }}</dd></div>
+          </dl>
+        </div>
+      </div>
     </section>
   </div>
 </template>

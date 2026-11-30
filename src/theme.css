@@ -565,6 +565,17 @@ body {
   max-height: none;
   white-space: nowrap;
 }
+#cfs-aqua .aqua-memory-capacity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: .18em var(--aqua-column-gap);
+  max-height: none;
+}
+#cfs-aqua .aqua-memory-capacity > span { min-inline-size: 0; }
+#cfs-aqua .aqua-report-age { flex: none; color: var(--aqua-blue); white-space: nowrap; }
+#cfs-aqua .aqua-measure[data-metric="traffic"] .aqua-measure-capacity { display: block; max-height: none; }
 #cfs-aqua .aqua-os-icon {
   flex: none;
   inline-size: 1.16em;

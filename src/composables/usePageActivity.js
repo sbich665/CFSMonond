@@ -3,6 +3,8 @@ import { latestReportPatch } from '../utils/metrics.js'
 import { ID_LIMIT, openLive } from '../utils/live.js'
 import { useMonitor } from './useMonitor.js'
 
+export const ReportClockKey = Symbol('report-clock')
+
 export function usePageActivity({ start, resume, suspend }) {
   let started = false
   let wasVisible
