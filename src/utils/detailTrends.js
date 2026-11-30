@@ -1,20 +1,28 @@
 import { epochMillis, number } from './metrics.js'
 
 export const REALTIME_HOURS = 0.167
-const TIME_STEPS = [5, 10, 15, 20, 30, 60, 90, 120, 150, 180, 240, 300, 600, 900, 1200, 1800,
-  3600, 7200, 10_800, 14_400, 21_600, 43_200, 86_400, 172_800, 259_200, 604_800].map(seconds => seconds * 1000)
 
-export function trendTimeGrid({ start, end }, width, labelWidth) {
-  if (width <= 0 || end <= start) return []
-  const duration = end - start
-  const spacing = Math.max(labelWidth + 20, Math.min(width / 3, 96))
-  const step = TIME_STEPS.find(step => step * width >= duration * spacing) ?? TIME_STEPS.at(-1)
-  const ticks = []
-  for (let time = Math.ceil(start / step) * step; time <= end; time += step) {
-    const position = (time - start) / duration
-    if (Math.min(position, 1 - position) * width >= labelWidth / 2 + 2) ticks.push({ time, position })
+export function trendPointPosition(index, count) {
+  return count === 1 ? .5 : index / (count - 1)
+}
+
+export function trendTimeGrid(times, width, labelWidth) {
+  if (!times.length || width <= 0) return []
+  const last = times.length - 1
+  const tick = (index, align = 'center') => ({ time: times[index], position: trendPointPosition(index, times.length), align })
+  if (!last) return [tick(0)]
+  if (width < 2 * labelWidth + 12) {
+    const middle = Math.floor(last / 2)
+    const x = trendPointPosition(middle, times.length) * width
+    return [tick(middle, x < labelWidth / 2 ? 'start' : 'center')]
   }
-  return ticks.length ? ticks : [{ time: start + duration / 2, position: .5 }]
+  const spacing = Math.max(labelWidth + 20, Math.min(width / 3, 96))
+  const step = Math.ceil(last * spacing / width)
+  const edge = Math.max(step, Math.ceil(last * (1.5 * labelWidth + 8) / width))
+  const ticks = [tick(0, 'start')]
+  for (let index = edge; index <= last - edge; index += step) ticks.push(tick(index))
+  ticks.push(tick(last, 'end'))
+  return ticks
 }
 
 export function reportRows(update, messageTimestamp) {

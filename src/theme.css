@@ -338,12 +338,18 @@ body {
 #cfs-aqua .aqua-summary-fields.aqua-summary-rates {
   display: grid;
   flex: 1 0 100%;
-  grid-template-columns: minmax(max-content, 1fr) minmax(5.5ch, 9ch) minmax(max-content, 1fr);
+  grid-template-columns: minmax(25ch, 1fr) minmax(5.5ch, 9ch) minmax(25ch, 1fr);
   gap: clamp(.18em, .14em + .25cqi, .6em);
 }
 #cfs-aqua .aqua-summary-rates > div { grid-row: 1; }
-#cfs-aqua .aqua-summary-rates > [data-rate-side="start"] { grid-column: 1; justify-self: start; }
-#cfs-aqua .aqua-summary-rates > [data-rate-side="end"] { grid-column: 3; justify-self: end; }
+#cfs-aqua .aqua-summary-rates > [data-rate-side] { min-inline-size: 0; }
+#cfs-aqua .aqua-summary-rates > [data-rate-side="start"] { grid-column: 1; }
+#cfs-aqua .aqua-summary-rates > [data-rate-side="end"] { grid-column: 3; justify-content: space-between; }
+#cfs-aqua .aqua-summary-rates > [data-rate-side] dd {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 #cfs-aqua .aqua-summary-rates .aqua-summary-report {
   grid-column: 2;
   contain: inline-size;
@@ -465,19 +471,13 @@ body {
 #cfs-aqua .aqua-label-badge {
   min-inline-size: 0;
   overflow: hidden;
+  text-overflow: clip;
   border-radius: 4px;
   padding-inline: .3em;
   line-height: 1.45;
   color: var(--aqua-muted);
   font-weight: 600;
   white-space: nowrap;
-}
-#cfs-aqua .aqua-label-text {
-  display: block;
-  block-size: 1lh;
-  overflow: hidden;
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 #cfs-aqua .aqua-server-tags .aqua-label-badge {
   --aqua-face: linear-gradient(#f6fff9, #d3ede3);
@@ -682,28 +682,35 @@ body {
 #cfs-aqua .aqua-uptime { color: var(--aqua-blue); font-weight: 700; }
 #cfs-aqua .aqua-transfer {
   grid-row: 2;
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   padding: var(--aqua-network-pad) var(--aqua-network-gutter);
   gap: calc(var(--aqua-network-gutter) / 2) var(--aqua-network-gutter);
 }
 #cfs-aqua .aqua-server-connections + .aqua-transfer { box-shadow: var(--aqua-rule); }
 #cfs-aqua .aqua-transfer-direction {
-  display: flex;
-  flex: 1 1 max-content;
-  align-items: center;
-  justify-content: space-evenly;
-  gap: var(--aqua-network-gutter);
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: start;
+  gap: calc(var(--aqua-network-gutter) / 1.5);
   min-inline-size: 0;
-  max-inline-size: 100%;
 }
+#cfs-aqua .aqua-transfer-direction:only-child { grid-column: 1 / -1; }
+#cfs-aqua .aqua-transfer-direction dt { display: grid; align-items: center; min-block-size: 1lh; }
 #cfs-aqua .aqua-emoji-arrow {
   display: block;
   font: 1.14em/1 "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
 }
 #cfs-aqua .aqua-summary-fields .aqua-emoji-arrow { font-size: 1em; }
-#cfs-aqua .aqua-transfer-direction dd { min-width: 0; text-align: center; }
-#cfs-aqua .aqua-transfer-direction dd b {
+#cfs-aqua .aqua-transfer-readings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--aqua-network-gutter) / 1.5);
+  min-inline-size: 0;
+  text-align: center;
+}
+#cfs-aqua .aqua-transfer-readings > span { flex: 1 1 max-content; min-inline-size: 0; max-inline-size: 100%; }
+#cfs-aqua .aqua-transfer-readings b {
   display: block;
   overflow: hidden;
   white-space: nowrap;
@@ -740,7 +747,7 @@ body {
   overflow: hidden;
   line-height: 1.4;
 }
-#cfs-aqua .aqua-path-table tbody th .aqua-path-reading { block-size: 1lh; overflow-wrap: anywhere; }
+#cfs-aqua .aqua-path-table tbody th .aqua-path-reading { contain: inline-size; white-space: nowrap; text-overflow: clip; }
 #cfs-aqua .aqua-path-table tr > :last-child { border-right: 0; }
 #cfs-aqua .aqua-path-table thead th {
   color: var(--aqua-muted);

@@ -1,13 +1,13 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
-import { trendTicks, trendTimeGrid } from '../utils/detailTrends.js'
+import { trendPointPosition, trendTicks, trendTimeGrid } from '../utils/detailTrends.js'
 import { bytes, format, timeLabel } from '../utils/metrics.js'
 import { useLabels } from '../utils/i18n.js'
 
 const props = defineProps({
   title: { type: String, required: true },
   series: { type: Array, required: true },
-  period: { type: Object, required: true },
+  hours: { type: Number, required: true },
   gap: { type: Number, required: true },
   unit: { type: String, default: '' },
   max: { type: Number, default: null },
@@ -31,19 +31,18 @@ const leftTicks = computed(() => trendTicks(left.value, props.max, props.integer
 const rightTicks = computed(() => trendTicks(right.value, null, props.rightInteger))
 const tickIntervals = computed(() => leftTicks.value.length - 1)
 const sampleTimes = computed(() => [...new Set(props.series.flatMap(line => line.points.map(([time]) => time)))].sort((a, b) => a - b))
+const timePositions = computed(() => new Map(sampleTimes.value.map((time, index, times) =>
+  [time, trendPointPosition(index, times.length)])))
 const activeReadings = computed(() => props.series.flatMap((line, index) => {
   const point = line.points.find(([time]) => time === activeTime.value)
   return point ? [{ label: line.label, index, reading: valueLabel(point[1], line.unit) }] : []
 }))
-const timeFormat = computed(() => {
-  const duration = props.period.end - props.period.start
-  return new Intl.DateTimeFormat(locale.value, {
-    ...(duration > 10_800_000 ? { month: '2-digit', day: '2-digit' } : {}),
-    hour: '2-digit', minute: '2-digit', ...(duration <= 3_600_000 ? { second: '2-digit' } : {}),
-    hourCycle: 'h23'
-  })
-})
-const timeTicks = computed(() => trendTimeGrid(props.period, plotWidth.value, timeLabelWidth.value))
+const timeFormat = computed(() => new Intl.DateTimeFormat(locale.value, {
+  ...(props.hours > 3 ? { month: '2-digit', day: '2-digit' } : {}),
+  hour: '2-digit', minute: '2-digit', ...(props.hours <= 1 ? { second: '2-digit' } : {}),
+  hourCycle: 'h23'
+}))
+const timeTicks = computed(() => trendTimeGrid(sampleTimes.value, plotWidth.value, timeLabelWidth.value))
 let observer
 
 function valueLabel(value, unit = props.unit) {
@@ -53,7 +52,7 @@ function valueLabel(value, unit = props.unit) {
 }
 
 function position(time) {
-  return (time - props.period.start) / (props.period.end - props.period.start)
+  return timePositions.value.get(time)
 }
 
 function plotX(fraction) {
@@ -79,8 +78,9 @@ function paint() {
   const context = target.getContext('2d')
   if (!context) return
   context.font = styles.fontSize + ' ' + styles.fontFamily
-  timeLabelWidth.value = Math.ceil(Math.max(...[props.period.start, props.period.end].map(time =>
-    context.measureText(timeFormat.value.format(time)).width)))
+  const times = sampleTimes.value
+  timeLabelWidth.value = times.length ? Math.ceil(Math.max(...[times[0], times.at(-1)].map(time =>
+    context.measureText(timeFormat.value.format(time)).width))) : 0
   context.scale(target.width / width, target.height / height)
   context.strokeStyle = styles.getPropertyValue('--aqua-line').trim()
   context.lineWidth = .6
@@ -124,8 +124,9 @@ function paint() {
     }
     context.stroke()
   })
-  if (activeTime.value !== null) {
-    const x = plotX(position(activeTime.value))
+  const activePosition = position(activeTime.value)
+  if (activePosition !== undefined) {
+    const x = plotX(activePosition)
     context.strokeStyle = styles.getPropertyValue('--aqua-muted').trim()
     context.lineWidth = 1
     context.setLineDash([3, 3])
@@ -140,9 +141,9 @@ function seek(event) {
   if (!sampleTimes.value.length || !plotWidth.value) return
   const bounds = canvas.value.getBoundingClientRect()
   const fraction = (event.clientX - bounds.left - axisStart.value) / plotWidth.value
-  const target = props.period.start + (props.period.end - props.period.start) * fraction
-  pointerTime.value = sampleTimes.value.reduce((nearest, time) =>
-    Math.abs(time - target) < Math.abs(nearest - target) ? time : nearest)
+  const last = sampleTimes.value.length - 1
+  const index = Math.round(fraction * last)
+  pointerTime.value = sampleTimes.value[Math.max(0, Math.min(last, index))]
 }
 
 function moveBy(direction) {
@@ -156,7 +157,7 @@ watch(sampleTimes, times => {
   if (pointerTime.value !== null && !times.includes(pointerTime.value)) pointerTime.value = null
   if (keyboardTime.value !== null && !times.includes(keyboardTime.value)) keyboardTime.value = times.at(-1) ?? null
 })
-watch([() => props.series, () => props.period, () => props.gap, timeFormat, activeTime], paint, { flush: 'post' })
+watch([() => props.series, () => props.gap, timeFormat, activeTime], paint, { flush: 'post' })
 onMounted(() => {
   observer = new ResizeObserver(paint)
   observer.observe(canvas.value)
@@ -200,7 +201,8 @@ onUnmounted(() => observer.disconnect())
         <span v-for="(value, index) of rightTicks" :key="index">{{ valueLabel(value, '') }}</span>
       </div>
       <div class="aqua-x-axis" aria-hidden="true" :style="{ marginInlineStart: axisStart + 'px', marginInlineEnd: axisEnd + 'px' }">
-        <span v-for="{ time, position } of timeTicks" :key="time" :style="{ left: position * 100 + '%' }">{{ timeFormat.format(time) }}</span>
+        <span v-for="{ time, position, align } of timeTicks" :key="time" :data-align="align"
+          :style="{ left: position * 100 + '%' }">{{ timeFormat.format(time) }}</span>
       </div>
     </div>
   </article>

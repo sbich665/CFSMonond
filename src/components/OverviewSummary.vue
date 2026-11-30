@@ -90,7 +90,7 @@ const pairPanels = computed(() => {
       :data-summary="heading" :aria-label="t(heading)" tabindex="0"
     >
       <dl v-if="readings.length || (heading === 'realtimeNetwork' && lastReport !== null)" class="aqua-summary-fields"
-        :class="{ 'aqua-summary-rates': heading === 'realtimeNetwork' && lastReport !== null }">
+        :class="{ 'aqua-summary-rates': heading === 'realtimeNetwork' }">
         <div v-for="[key, pair] of readings" :key="key" :data-reading="key"
           :data-rate-side="heading === 'realtimeNetwork' ? (key === directionLabels[directions[0]] ? 'start' : 'end') : undefined">
           <dt :title="t(key)" :class="{ 'aqua-sr-only': key === 'summaryTotal' }">

@@ -88,10 +88,13 @@ const autoRenewal = computed(() => {
         <div v-for="[label, value] of identity" :key="label">
           <dt>{{ t(label) }}</dt><dd>{{ value || '—' }}</dd>
         </div>
-        <div><dt>{{ t('boot') }}</dt><dd><time v-if="boot" :datetime="new Date(boot).toISOString()">{{ timeLabel(boot) }}</time><span v-else>—</span></dd></div>
         <div v-if="gpuNames"><dt>GPU</dt><dd>{{ gpuNames }}</dd></div>
+        <div><dt>{{ t('boot') }}</dt><dd><time v-if="boot" :datetime="new Date(boot).toISOString()">{{ timeLabel(boot) }}</time><span v-else>—</span></dd></div>
         <div v-if="!online && lastReport">
           <dt>{{ t('lastSeen') }}</dt><dd><time :datetime="new Date(lastReport).toISOString()">{{ timeLabel(lastReport) }}</time></dd>
+        </div>
+        <div v-if="lastReport">
+          <dt>{{ t('agentLastReport') }}</dt><dd><time :datetime="new Date(lastReport).toISOString()">{{ timeLabel(lastReport) }}</time></dd>
         </div>
       </dl>
     </section>
@@ -126,10 +129,7 @@ const autoRenewal = computed(() => {
           </tbody>
         </table>
       </div>
-      <dl v-if="lastReport || fee || expiry || autoRenewal" class="aqua-detail-spec">
-        <div v-if="lastReport">
-          <dt>{{ t('agentLastReport') }}</dt><dd><time :datetime="new Date(lastReport).toISOString()">{{ timeLabel(lastReport) }}</time></dd>
-        </div>
+      <dl v-if="fee || expiry || autoRenewal" class="aqua-detail-spec">
         <div v-if="fee"><dt>{{ t('fee') }}</dt><dd>{{ fee }}</dd></div>
         <div v-if="expiry">
           <dt>{{ t('expire_date') }}</dt>

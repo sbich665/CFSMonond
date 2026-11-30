@@ -165,29 +165,21 @@ function progress(value) {
       <div v-if="ipVersions.length || loadAverage || kernelVersion || agent" class="aqua-server-tags">
         <span v-if="ipVersions.length" class="aqua-ip-tags">
           <span v-for="version of ipVersions" :key="version" class="aqua-label-badge aqua-ip-tag"
-            :title="'IPv' + version + ' ' + t('reachable')"><span class="aqua-label-text">v{{ version }}</span></span>
+            :title="'IPv' + version + ' ' + t('reachable')">v{{ version }}</span>
         </span>
         <span v-if="loadAverage || kernelVersion" class="aqua-meta-center">
           <span v-if="loadAverage" class="aqua-meta-value aqua-server-load" :title="t('load_avg') + ' · ' + loadAverage">{{ loadAverage }}</span>
           <span v-if="loadAverage && kernelVersion" class="aqua-meta-separator" aria-hidden="true">|</span>
           <span v-if="kernelVersion" class="aqua-meta-value aqua-server-kernel" :title="t('kernel_version') + ' · ' + kernelVersion">{{ kernelVersion }}</span>
         </span>
-        <span v-if="agent" class="aqua-label-badge aqua-agent" :title="t('agent_version') + ' · ' + agent">
-          <span class="aqua-label-text">{{ agent }}</span>
-        </span>
+        <span v-if="agent" class="aqua-label-badge aqua-agent" :title="t('agent_version') + ' · ' + agent">{{ agent }}</span>
       </div>
       <div v-if="architecture || systemLocation || tags.length || group" class="aqua-server-location">
-        <span v-if="architecture" class="aqua-label-badge aqua-arch" :title="t('architecture') + ' ' + architecture">
-          <span class="aqua-label-text">{{ architecture }}</span>
-        </span>
+        <span v-if="architecture" class="aqua-label-badge aqua-arch" :title="t('architecture') + ' ' + architecture">{{ architecture }}</span>
         <span v-if="systemLocation" class="aqua-system-reading aqua-meta-value" :title="systemLocation">{{ systemLocation }}</span>
         <div v-if="tags.length || group" class="aqua-node-labels" role="group" :aria-label="t(tags.length ? 'tags' : 'server_group')">
-          <span v-for="(tag, index) of tags" :key="index" class="aqua-label-badge aqua-node-tag" :title="tag">
-            <span class="aqua-label-text">{{ tag }}</span>
-          </span>
-          <span v-if="group" class="aqua-label-badge aqua-group-tag" :title="t('server_group') + ' · ' + group">
-            <span class="aqua-label-text">{{ group }}</span>
-          </span>
+          <span v-for="(tag, index) of tags" :key="index" class="aqua-label-badge aqua-node-tag" :title="tag">{{ tag }}</span>
+          <span v-if="group" class="aqua-label-badge aqua-group-tag" :title="t('server_group') + ' · ' + group">{{ group }}</span>
         </div>
       </div>
     </header>
@@ -209,13 +201,15 @@ function progress(value) {
         <dl v-if="directions.length" class="aqua-transfer">
           <div v-for="direction of directions" :key="direction.key" class="aqua-transfer-direction" :data-direction="direction.key">
             <dt><span class="aqua-emoji-arrow" aria-hidden="true">{{ direction.arrow }}</span><span class="aqua-sr-only">{{ t(direction.key) }}</span></dt>
-            <dd v-if="direction.speed">
-              <span class="aqua-sr-only">{{ t('speed') }}</span>
-              <b :title="direction.speed">{{ direction.speed }}</b>
-            </dd>
-            <dd v-if="direction.total" class="aqua-transfer-total">
-              <span class="aqua-sr-only">{{ t('transfer') }}</span>
-              <b :title="direction.total">{{ direction.total }}</b>
+            <dd class="aqua-transfer-readings">
+              <span v-if="direction.speed">
+                <span class="aqua-sr-only">{{ t('speed') }}</span>
+                <b :title="direction.speed">{{ direction.speed }}</b>
+              </span>
+              <span v-if="direction.total" class="aqua-transfer-total">
+                <span class="aqua-sr-only">{{ t('transfer') }}</span>
+                <b :title="direction.total">{{ direction.total }}</b>
+              </span>
             </dd>
           </div>
         </dl>

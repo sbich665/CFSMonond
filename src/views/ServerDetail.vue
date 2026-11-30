@@ -3,7 +3,6 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, 
 import { useRoute } from 'vue-router'
 import DetailSnapshot from '../components/DetailSnapshot.vue'
 import FieldPanel from '../components/FieldPanel.vue'
-import LanguageSelect from '../components/LanguageSelect.vue'
 import LiveStatus from '../components/LiveStatus.vue'
 import LiveTimeoutDialog from '../components/LiveTimeoutDialog.vue'
 import MetricsChart from '../components/MetricsChart.vue'
@@ -33,7 +32,6 @@ const server = shallowRef(null)
 const history = shallowRef([])
 const liveRows = shallowRef([])
 const now = ref(Date.now())
-const historyEnd = ref(now.value)
 const currentError = ref(site ? '' : t('loadError'))
 const historyError = ref('')
 const fetchingHistory = ref(false)
@@ -47,11 +45,11 @@ const canUseRange = computed(() => HOURS.filter(hours => hours <= 24 || site?.co
 const online = computed(() => server.value ? isOnline(server.value, now.value) : false)
 const names = computed(() => site?.config ?? {})
 const switches = computed(() => ({ ...site?.config, ...server.value?.sysConfig, ...site?.list?.sysConfig }))
-const period = computed(() => {
-  const end = realtime.value ? Math.max(now.value, historyEnd.value, liveRows.value.at(-1)?.timestamp ?? 0) : historyEnd.value
-  return { end, start: end - range.value * 3_600_000 }
+const points = computed(() => {
+  const livePoints = realtime.value ? liveRows.value : []
+  const start = livePoints.length ? livePoints.at(-1).timestamp - REALTIME_HOURS * 3_600_000 : -Infinity
+  return mergeReadings(history.value, livePoints, start, Infinity)
 })
-const points = computed(() => mergeReadings(history.value, realtime.value ? liveRows.value : [], period.value.start, period.value.end))
 const gap = computed(() => {
   const configured = number(switches.value.long_history_points)
   const count = [60, 120, 180, 240].includes(configured) ? configured : 120
@@ -184,7 +182,6 @@ async function resumeTimedOut() {
 async function loadHistory(hours) {
   if (!site || closed || !canUseRange.value.includes(hours)) return
   range.value = hours
-  historyEnd.value = Date.now()
   historyRequest?.abort()
   const request = new AbortController()
   historyRequest = request
@@ -353,7 +350,6 @@ const charts = computed(() => {
     <header class="aqua-detail-header">
       <button type="button" class="aqua-detail-close" autofocus :aria-label="t('closeDetails')" :title="t('closeDetails')" @click="emit('close')"></button>
       <h1 id="aqua-detail-title">{{ server?.name || overviewRow?.name || id }}</h1>
-      <LanguageSelect />
     </header>
     <div class="aqua-detail-scroll">
       <slot />
@@ -383,7 +379,7 @@ const charts = computed(() => {
           <div v-else class="aqua-history-charts">
             <MetricsChart v-for="{ key, title, unit, max, integer, rightInteger, series } of charts" :key="key" :data-metric="key"
               :title="title" :unit="unit" :max="max" :integer="integer" :right-integer="rightInteger"
-              :series="series" :period="period" :gap="gap"
+              :series="series" :hours="range" :gap="gap"
             />
           </div>
         </section>

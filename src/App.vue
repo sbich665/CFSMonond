@@ -103,7 +103,7 @@ onUnmounted(() => media.removeEventListener('change', changeSystem))
         <SiteMenu :admin-href="themeOptions.show_admin_link ? adminUrl(primary.base) : undefined" />
         <span class="aqua-brand-title" :title="siteName">{{ siteName }}</span>
       </div>
-      <LanguageSelect />
+      <LanguageSelect v-if="route.name === 'dashboard'" />
       <button
         v-if="authorized" class="aqua-button" type="button"
         :aria-expanded="settingsOpen" aria-controls="aqua-settings" :title="t('settings')"
