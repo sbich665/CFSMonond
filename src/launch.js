@@ -1,7 +1,26 @@
+import { htmlLanguage, readLanguagePreference, resolveLanguage } from './utils/language.js'
+
 const screen = document.getElementById('aqua-startup')
+const title = document.getElementById('aqua-startup-title')
 const retry = document.getElementById('aqua-startup-retry')
 const message = document.getElementById('aqua-startup-error')
-document.documentElement.lang = navigator.language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en'
+const startupCopy = {
+  zh: ['正在打开监控面板', '监控面板未能载入', '重新载入'],
+  'zh-TW': ['正在開啟監控面板', '監控面板無法載入', '重新載入'],
+  en: ['Opening the monitor', 'Could not open the monitor', 'Reload'],
+  ja: ['モニターを開いています', 'モニターを開けませんでした', '再読み込み'],
+  id: ['Membuka pemantau', 'Pemantau gagal dibuka', 'Muat ulang'],
+  fr: ['Ouverture du moniteur', 'Impossible d’ouvrir le moniteur', 'Recharger'],
+  es: ['Abriendo el monitor', 'No se pudo abrir el monitor', 'Recargar']
+}
+let currentLanguage = resolveLanguage(readLanguagePreference())
+function setLanguage(code) {
+  currentLanguage = code
+  document.documentElement.lang = htmlLanguage(code)
+  title.textContent = startupCopy[code][screen.hasAttribute('data-failed') ? 1 : 0]
+  retry.textContent = startupCopy[code][2]
+}
+setLanguage(currentLanguage)
 document.getElementById('aqua-startup-hint').hidden = true
 retry.hidden = false
 retry.addEventListener('click', () => window.location.reload())
@@ -27,12 +46,13 @@ function setLoading(visible, connection) {
 function showError(error) {
   setLoading(true, false)
   screen.dataset.failed = ''
-  for (const label of screen.querySelectorAll('[data-error]')) label.textContent = label.dataset.error
+  setLanguage(currentLanguage)
   message.textContent = error.message || String(error)
   message.hidden = false
 }
 
 import('./main.js').then(({ mount }) => mount({
   onLoadingChange: setLoading,
-  onStartupError: showError
+  onStartupError: showError,
+  onStartupLanguage: setLanguage
 })).catch(showError)

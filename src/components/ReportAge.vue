@@ -16,7 +16,7 @@ const formatted = computed(() => {
   return t('reportDaysAgo', { count: Math.floor(seconds / 86400) })
 })
 const iso = computed(() => new Date(props.timestamp).toISOString())
-const title = computed(() => t('last_updated') + ' · ' + timeLabel(props.timestamp))
+const title = computed(() => t('agentLastReport') + ' · ' + timeLabel(props.timestamp))
 </script>
 
 <template>

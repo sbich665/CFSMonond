@@ -32,8 +32,8 @@ export function usePageActivity({ start, resume, suspend }) {
 }
 
 export function useConnections() {
-  const { connectionStates: states, paused, sites, startup } = useMonitor()
-  const timeoutSite = computed(() => sites.find(site => states.get(site.index) === 'paused'))
+  const { connectionStates: states, paused, sites, startup, timeoutReloads } = useMonitor()
+  const timeoutSite = computed(() => timeoutReloads.size ? undefined : sites.find(site => states.get(site.index) === 'paused'))
   const stops = new Map()
 
   function prepare(site) {
@@ -48,6 +48,16 @@ export function useConnections() {
     for (const stop of stops.values()) stop()
     stops.clear()
     states.clear()
+    timeoutReloads.clear()
+  }
+
+  async function refreshTimedOut(site, refresh) {
+    if (states.get(site.index) !== 'paused' || document.hidden) return false
+    paused.delete(site.index)
+    timeoutReloads.add(site.index)
+    prepare(site)
+    await refresh()
+    return !document.hidden && timeoutReloads.has(site.index)
   }
 
   function connect(site, scope, ids, consume, userInitiated = false) {
@@ -60,6 +70,7 @@ export function useConnections() {
     }
     if (scope === 'all' && !ids.length) {
       states.set(site.index, 'idle')
+      timeoutReloads.delete(site.index)
       return
     }
     const stop = openLive({
@@ -69,6 +80,7 @@ export function useConnections() {
       onStatus(state) {
         if (state === 'disconnected') stops.delete(key)
         states.set(site.index, state === 'live' && ids.length > ID_LIMIT ? 'limited' : state)
+        if (state === 'live' || state === 'disconnected') timeoutReloads.delete(site.index)
       },
       onTimeout() {
         stops.delete(key)
@@ -85,7 +97,7 @@ export function useConnections() {
     states.set(site.index, 'stopped')
   }
 
-  return { states, timeoutSite, prepare, connect, disconnect, showSnapshot, stayDisconnected }
+  return { states, timeoutSite, prepare, connect, disconnect, showSnapshot, refreshTimedOut, stayDisconnected }
 }
 
 export function createBatchBuffer(flush) {

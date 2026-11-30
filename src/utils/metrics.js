@@ -239,12 +239,14 @@ export function probeWindows(ping, loss, window) {
   }))
 }
 
+const traditionalCarriers = { ct: '電信', cu: '聯通', cm: '移動' }
+
 export function probeName(probe, config, locale) {
-  const [, , field, zh, en, aliases] = probe
+  const [id, , field, zh, en, aliases] = probe
   const configured = config[field]
   const label = typeof configured === 'string' ? configured.trim() : ''
-  if (!label) return locale === 'zh' ? zh : en
-  if (locale === 'en' && (label === zh || aliases?.includes(label))) return en
+  const fallback = locale === 'zh' ? zh : locale === 'zh-TW' ? traditionalCarriers[id] ?? zh : en
+  if (!label || (locale !== 'zh' && (label === zh || aliases?.includes(label)))) return fallback
   return configured
 }
 

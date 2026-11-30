@@ -2,7 +2,6 @@
 import { computed, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import ProbeMatrix from './ProbeMatrix.vue'
-import ReportAge from './ReportAge.vue'
 import { useMonitor } from '../composables/useMonitor.js'
 import { useLabels } from '../utils/i18n.js'
 import { bootTrafficUsage, bytes, capacityLabel, capacityRows, epochMillis, expiryInfo, fieldText, format,
@@ -130,16 +129,17 @@ function trafficCapacity(current, limit) {
   const reset = Number.isInteger(resetDay) && resetDay >= 1 && resetDay <= 31 ? t('cycleReset', { day: resetDay }) : ''
   const readings = [
     [t('bootTraffic'), bootUsed === null ? '' : bytes(bootUsed)],
-    [reset ? period + ' · ' + reset : period, current === null ? '' : bytes(current)],
-    [t('traffic_limit'), limit === null ? '∞' : bytes(limit)]
+    [reset ? period + ' · ' + reset : period, current === null ? '' : bytes(current)]
   ].filter(([, value]) => value)
-  const capacity = readings.map(([, value]) => value).join(' / ')
-  const capacityTitle = readings.map(([label, value]) => label + ' ' + (value === '∞' ? t('unlimited') : value)).join(' / ')
+  const limitValue = limit === null ? '∞' : bytes(limit)
+  const capacity = [readings.map(([, value]) => value).join(' · '), limitValue].filter(Boolean).join(' / ')
+  const capacityTitle = [readings.map(([label, value]) => label + ' ' + value).join(' · '),
+    t('traffic_limit') + ' ' + (limit === null ? t('unlimited') : limitValue)].filter(Boolean).join(' / ')
   return { capacity, capacityTitle }
 }
 
 function capacityText(label) {
-  return label.replaceAll(' ', '\u00a0').replaceAll('\u00a0/\u00a0', ' /\u00a0')
+  return label.replaceAll(' ', '\u00a0').replace(/\u00a0([/·])\u00a0/g, ' $1\u00a0')
 }
 
 function progress(value) {
@@ -176,10 +176,8 @@ function progress(value) {
       <div v-if="architecture || systemLocation || tags.length || group" class="aqua-server-location">
         <span v-if="architecture" class="aqua-arch aqua-meta-value" :title="t('architecture') + ' ' + architecture">{{ architecture }}</span>
         <span v-if="systemLocation" class="aqua-system-reading aqua-meta-value" :title="systemLocation">{{ systemLocation }}</span>
-        <div v-if="tags.length || group" class="aqua-node-labels">
-          <div v-if="tags.length" class="aqua-node-tags" tabindex="0" role="group" :aria-label="t('tags')">
-            <span v-for="(tag, index) of tags" :key="index" class="aqua-label-badge aqua-node-tag" :title="tag">{{ tag }}</span>
-          </div>
+        <div v-if="tags.length || group" class="aqua-node-labels" role="group" :aria-label="t(tags.length ? 'tags' : 'server_group')">
+          <span v-for="(tag, index) of tags" :key="index" class="aqua-label-badge aqua-node-tag" :title="tag">{{ tag }}</span>
           <span v-if="group" class="aqua-label-badge aqua-group-tag" :title="t('server_group') + ' · ' + group">{{ group }}</span>
         </div>
       </div>
@@ -219,7 +217,7 @@ function progress(value) {
           <span v-if="metric.percent !== null" class="aqua-track" aria-hidden="true"><i :style="{ width: progress(metric.percent) }"></i></span>
           <b v-if="metric.percent !== null" class="aqua-measure-value">{{ percentLabel(metric.percent) }}</b>
           <span v-if="metric.capacity || (metric.key === 'cpu' && uptime)" class="aqua-measure-capacity"
-            :class="{ 'aqua-cpu-capacity': metric.key === 'cpu', 'aqua-memory-capacity': metric.key === 'memory' && lastReport !== null }"
+            :class="{ 'aqua-cpu-capacity': metric.key === 'cpu' }"
             :title="metric.capacityTitle || metric.capacity"
           >
             <span v-if="metric.key === 'cpu' && uptime" class="aqua-uptime" :title="uptimeTitle"
@@ -227,11 +225,7 @@ function progress(value) {
             <img v-if="metric.key === 'cpu' && osIcon && osIcon !== failedOSIcon" :key="osIcon" :src="osIcon"
               class="aqua-os-icon" :title="server.os" alt="" loading="lazy" decoding="async" @error="failedOSIcon = $event.currentTarget.src"
             >
-            <template v-if="metric.key === 'memory' && lastReport !== null">
-              <span>{{ capacityText(metric.capacity) }}</span>
-              <ReportAge :timestamp="lastReport" />
-            </template>
-            <template v-else>{{ capacityText(metric.capacity) }}</template>
+            {{ capacityText(metric.capacity) }}
           </span>
         </div>
       </div>

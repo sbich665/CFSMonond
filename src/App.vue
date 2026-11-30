@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { version as themeVersion } from '../package.json'
+import LanguageSelect from './components/LanguageSelect.vue'
 import SiteMenu from './components/SiteMenu.vue'
 import ThemeSettings from './components/ThemeSettings.vue'
 import TurnstileGate from './components/TurnstileGate.vue'
@@ -11,8 +12,8 @@ import { adminUrl } from './utils/config.js'
 import { useLabels } from './utils/i18n.js'
 import { ID_LIMIT, subscribedIds } from './utils/live.js'
 
-const emit = defineEmits(['loading-change', 'startup-error'])
-const { runtime, sites, startup, showConnectionScreen, challenges, themeOptions, bootstrap } = useMonitor()
+const emit = defineEmits(['loading-change', 'startup-error', 'startup-language'])
+const { runtime, sites, startup, showStartup, challenges, themeOptions, bootstrap } = useMonitor()
 const { t, locale } = useLabels()
 const settings = useThemeSettings()
 const route = useRoute()
@@ -31,7 +32,6 @@ const dashboard = useTemplateRef('dashboard')
 const detail = useTemplateRef('detail')
 const detailOpen = computed(() => route.name === 'server')
 const detailSiteIndex = computed(() => Number(route.query.site ?? 0))
-const showStartup = computed(() => !startup.ready || showConnectionScreen.value)
 const backgroundRoute = computed(() => detailOpen.value
   ? (shareOverview.value ? overviewRoute.value : null)
   : router.currentRoute.value)
@@ -61,7 +61,7 @@ function changeSystem({ matches }) {
 
 watchEffect(() => {
   document.title = siteName.value
-  document.documentElement.lang = locale.value === 'zh' ? 'zh-CN' : 'en'
+  emit('startup-language', locale.value)
   const choice = primary.value.config?.preferred_theme
   document.documentElement.dataset.theme = choice === 'dark' || (choice !== 'light' && systemDark.value) ? 'dark' : 'light'
   if (!authorized.value) settingsOpen.value = false
@@ -71,7 +71,11 @@ watchEffect(() => {
   if (startup.redirecting) return
   if (configured.value && !route.matched.length) startup.ready = true
   if (!startup.ready && startup.error) emit('startup-error', new Error(t(startup.error.message)))
-  else emit('loading-change', !startup.ready || showConnectionScreen.value, showConnectionScreen.value && startup.ready)
+  else {
+    const show = showStartup.value
+    if (!show) startup.presented = true
+    emit('loading-change', show, show && startup.ready)
+  }
 }, { flush: 'post' })
 
 onMounted(async () => {
@@ -99,6 +103,7 @@ onUnmounted(() => media.removeEventListener('change', changeSystem))
         <SiteMenu :admin-href="themeOptions.show_admin_link ? adminUrl(primary.base) : undefined" />
         <span>{{ siteName }}</span>
       </div>
+      <Teleport to="#aqua-startup-language" :disabled="!showStartup"><LanguageSelect /></Teleport>
       <button
         v-if="authorized" class="aqua-button" type="button"
         :aria-expanded="settingsOpen" aria-controls="aqua-settings"
@@ -107,7 +112,7 @@ onUnmounted(() => media.removeEventListener('change', changeSystem))
     </header>
     <ThemeSettings v-if="authorized" v-show="settingsOpen" :settings="settings" />
     <Teleport to="#aqua-startup-gate" :disabled="!showStartup">
-      <TurnstileGate v-if="challenge && (showStartup || !detailOpen)" :key="challenge.base" :challenge="challenge" />
+      <TurnstileGate v-if="challenge && (showStartup || !detailOpen)" :key="challenge.base + ':' + locale" :challenge="challenge" />
     </Teleport>
     <RouterView v-if="configured && backgroundRoute" :route="backgroundRoute" v-slot="{ Component, route }">
       <div v-if="Component" class="aqua-layout">
@@ -123,7 +128,7 @@ onUnmounted(() => media.removeEventListener('change', changeSystem))
       <component :is="Component" :key="route.fullPath" ref="detail" :shared="shareOverview"
         :visible="!showStartup" @close="closeDetail" @resume-shared="dashboard?.resume($event)"
       >
-        <TurnstileGate v-if="challenge && !showStartup" :key="challenge.base" :challenge="challenge" />
+        <TurnstileGate v-if="challenge && !showStartup" :key="challenge.base + ':' + locale" :challenge="challenge" />
       </component>
     </RouterView>
     <footer class="aqua-footer">

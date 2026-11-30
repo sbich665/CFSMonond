@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, 
 import { useRoute } from 'vue-router'
 import DetailSnapshot from '../components/DetailSnapshot.vue'
 import FieldPanel from '../components/FieldPanel.vue'
+import LanguageSelect from '../components/LanguageSelect.vue'
 import LiveStatus from '../components/LiveStatus.vue'
 import LiveTimeoutDialog from '../components/LiveTimeoutDialog.vue'
 import MetricsChart from '../components/MetricsChart.vue'
@@ -39,7 +40,7 @@ const fetchingHistory = ref(false)
 const range = ref(REALTIME_HOURS)
 const realtime = computed(() => range.value === REALTIME_HOURS)
 const chartPointLimit = 500
-const { states, timeoutSite, prepare, connect, disconnect, showSnapshot, stayDisconnected } = useConnections()
+const { states, timeoutSite, prepare, connect, disconnect, showSnapshot, refreshTimedOut, stayDisconnected } = useConnections()
 const socketState = computed(() => states.get(site?.index))
 const live = computed(() => ['live', 'limited'].includes(socketState.value))
 const canUseRange = computed(() => HOURS.filter(hours => hours <= 24 || site?.config?.authorization === true))
@@ -149,7 +150,7 @@ function subscribe(userInitiated = false) {
   }
 }
 
-async function loadCurrent() {
+async function loadCurrent(connectAfter = true) {
   if (!site || closed || document.hidden || currentRequest) return
   const request = new AbortController()
   currentRequest = request
@@ -163,7 +164,7 @@ async function loadCurrent() {
     flushReports()
     updateClock()
     currentError.value = ''
-    subscribe()
+    if (connectAfter) subscribe()
     if (!props.shared) showSnapshot()
   } catch (error) {
     if (!request.signal.aborted && !closed) {
@@ -174,6 +175,10 @@ async function loadCurrent() {
   } finally {
     if (currentRequest === request) currentRequest = undefined
   }
+}
+
+async function resumeTimedOut() {
+  if (await refreshTimedOut(site, () => loadCurrent(false))) subscribe()
 }
 
 async function loadHistory(hours) {
@@ -348,10 +353,11 @@ const charts = computed(() => {
     <header class="aqua-detail-header">
       <button type="button" class="aqua-detail-close" autofocus :aria-label="t('closeDetails')" :title="t('closeDetails')" @click="emit('close')"></button>
       <h1 id="aqua-detail-title">{{ server?.name || overviewRow?.name || id }}</h1>
+      <LanguageSelect />
     </header>
     <div class="aqua-detail-scroll">
       <slot />
-      <LiveStatus v-if="!shared || socketState === 'stopped'" :state="socketState" @resume="subscribe(true)" />
+      <LiveStatus v-if="!shared || visible" :state="socketState" @resume="subscribe(true)" />
       <p v-if="currentError" class="aqua-state" role="alert">{{ t('loadError') }} · {{ t(currentError) }}</p>
       <p v-else-if="!server" class="aqua-state" role="status">{{ t('loading') }}</p>
       <p v-if="site?.config && !canRead(site)" class="aqua-state">
@@ -411,6 +417,6 @@ const charts = computed(() => {
     </div>
   </dialog>
   <LiveTimeoutDialog v-if="!shared && socketState === 'paused'" :minutes="Number(site.config.frontend_ws_timeout_minutes)"
-    @resume="subscribe(true)" @stay-disconnected="stayDisconnected(site)"
+    @resume="resumeTimedOut" @stay-disconnected="stayDisconnected(site)"
   />
 </template>

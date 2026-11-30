@@ -83,7 +83,7 @@ function paint() {
   for (const { position, major } of timeTicks.value) {
     if (position === 0 || position === 1) continue
     const x = position * width
-    context.globalAlpha = major ? 1 : .55
+    context.globalAlpha = major ? .9 : .35
     context.beginPath()
     context.moveTo(x, 0)
     context.lineTo(x, height)
@@ -162,7 +162,7 @@ onUnmounted(() => observer.disconnect())
     <ul class="aqua-chart-legend">
       <li v-for="(line, index) of series" :key="index">
         <i :style="{ backgroundColor: colors[index % colors.length] }" aria-hidden="true"></i>
-        <span>{{ line.label }}</span><strong>{{ valueLabel(line.current, line.unit) }}</strong>
+        <span>{{ line.label }}</span>
       </li>
     </ul>
     <div class="aqua-chart" :class="{ 'has-right-axis': right.length }" :style="{ '--aqua-tick-intervals': tickIntervals }">

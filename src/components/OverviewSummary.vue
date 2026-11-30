@@ -1,13 +1,18 @@
 <script setup>
 import { computed, watch } from 'vue'
+import ReportAge from './ReportAge.vue'
 import { useMonitor } from '../composables/useMonitor.js'
 import { useLabels } from '../utils/i18n.js'
-import { bytes, format, overviewStats, trafficBreakdown } from '../utils/metrics.js'
+import { bytes, format, overviewStats, reportTimestamp, trafficBreakdown } from '../utils/metrics.js'
 
 const props = defineProps({ now: { type: Number, required: true } })
 const { entries, ratePeaks, themeOptions } = useMonitor()
 const { t } = useLabels()
 const stats = computed(() => overviewStats(entries.value, props.now))
+const lastReport = computed(() => entries.value.reduce((latest, { row }) => {
+  const timestamp = reportTimestamp(row)
+  return timestamp !== null && (latest === null || timestamp > latest) ? timestamp : latest
+}, null))
 const arrows = { up: '⬆️', down: '⬇️' }
 
 function peak(previous, reading) {
@@ -45,7 +50,7 @@ function readingPair(first, second, labels) {
   return {
     left: first?.value ?? '—',
     right: second?.value ?? '—',
-    title: labels[0] + ' ' + (first?.title ?? t('notReported')) + ' / ' + labels[1] + ' ' + (second?.title ?? t('notReported'))
+    title: labels[0] + ' ' + (first?.title ?? t('notReported')) + ' · ' + labels[1] + ' ' + (second?.title ?? t('notReported'))
   }
 }
 
@@ -84,15 +89,20 @@ const pairPanels = computed(() => {
     <section v-for="[heading, readings] of pairPanels" :key="heading" class="aqua-summary-panel"
       :data-summary="heading" :aria-label="t(heading)" tabindex="0"
     >
-      <dl v-if="readings.length" class="aqua-summary-fields">
-        <div v-for="[key, pair] of readings" :key="key" :data-reading="key">
+      <dl v-if="readings.length || (heading === 'realtimeNetwork' && lastReport !== null)" class="aqua-summary-fields"
+        :class="{ 'aqua-summary-rates': heading === 'realtimeNetwork' && lastReport !== null }">
+        <div v-for="[key, pair] of readings" :key="key" :data-reading="key"
+          :data-rate-side="heading === 'realtimeNetwork' ? (key === directionLabels[directions[0]] ? 'start' : 'end') : undefined">
           <dt :title="t(key)" :class="{ 'aqua-sr-only': key === 'summaryTotal' }">
             <span v-if="arrows[key]" class="aqua-emoji-arrow" aria-hidden="true">{{ arrows[key] }}</span>
             <span class="aqua-sr-only">{{ t(key) }}</span>
           </dt>
           <dd :title="pair.title" :aria-label="pair.title">
-            <span data-side="first">{{ pair.left }}</span><span class="aqua-summary-slash"> / </span><span data-side="second">{{ pair.right }}</span>
+            <span data-side="first">{{ pair.left }}</span><span class="aqua-summary-separator"> · </span><span data-side="second">{{ pair.right }}</span>
           </dd>
+        </div>
+        <div v-if="heading === 'realtimeNetwork' && lastReport !== null" class="aqua-summary-report">
+          <dt class="aqua-sr-only">{{ t('agentLastReport') }}</dt><dd><ReportAge :timestamp="lastReport" /></dd>
         </div>
       </dl>
       <p v-else class="aqua-summary-empty" :aria-label="t('notReported')">—</p>

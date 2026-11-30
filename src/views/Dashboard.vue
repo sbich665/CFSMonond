@@ -25,7 +25,7 @@ const sortOptions = [
 const now = ref(Date.now())
 const reportClock = ref(now.value)
 provide(ReportClockKey, reportClock)
-const { states, timeoutSite, prepare, connect, disconnect, showSnapshot, stayDisconnected } = useConnections()
+const { states, timeoutSite, prepare, connect, disconnect, showSnapshot, refreshTimedOut, stayDisconnected } = useConnections()
 let alive = true
 let clock
 let reportTimer
@@ -118,6 +118,10 @@ function subscribe(site, userInitiated = false) {
   }, userInitiated)
 }
 
+async function resumeTimedOut(site) {
+  if (await refreshTimedOut(site, () => list(site, true))) subscribe(site)
+}
+
 async function activate(refresh = false) {
   updateClock()
   reportClock.value = now.value
@@ -187,7 +191,7 @@ onUnmounted(() => { alive = false })
   </template>
   <LiveTimeoutDialog v-if="timeoutSite" :key="timeoutSite.index"
     :minutes="Number(timeoutSite.config.frontend_ws_timeout_minutes)" :source="sites.length > 1 ? timeoutSite.base : ''"
-    @resume="subscribe(timeoutSite, true)" @stay-disconnected="stayDisconnected(timeoutSite)"
+    @resume="resumeTimedOut(timeoutSite)" @stay-disconnected="stayDisconnected(timeoutSite)"
   />
   <p v-if="loading && !entries.length" class="aqua-state" role="status">{{ t('loading') }}</p>
   <p v-else-if="!filtered.length" class="aqua-empty">{{ t('empty') }}</p>

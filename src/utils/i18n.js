@@ -1,7 +1,8 @@
-import { computed } from 'vue'
 import { useMonitor } from '../composables/useMonitor.js'
+import { additionalLabels } from './locales.js'
 
 const zh = {
+  language: '语言', agentLastReport: 'Agent 最近上报', connecting: '正在连接', reconnecting: '正在重新连接',
   overview: '服务器总览', search: '搜索服务器', region: '区域',
   ungrouped: '未分类', registrationRegion: '注册区域',
   allGroups: '全部分组', allRegions: '全部区域', sortBy: '排序', defaultOrder: '默认顺序',
@@ -69,6 +70,7 @@ const zh = {
 }
 
 const en = {
+  language: 'Language', agentLastReport: 'Last agent report', connecting: 'Connecting', reconnecting: 'Reconnecting',
   overview: 'Servers', search: 'Search servers', region: 'Regions',
   ungrouped: 'Ungrouped', registrationRegion: 'Regions',
   allGroups: 'All groups', allRegions: 'All regions', sortBy: 'Sort', defaultOrder: 'Default order',
@@ -137,17 +139,20 @@ const en = {
 
 const billingUnits = {
   zh: { month: '月', quarter: '季', half_year: '半年', year: '年', two_years: '两年', three_years: '三年', four_years: '四年', five_years: '五年' },
-  en: { month: 'month', quarter: 'quarter', half_year: '6 months', year: 'year', two_years: '2 years', three_years: '3 years', four_years: '4 years', five_years: '5 years' }
+  'zh-TW': { month: '月', quarter: '季', half_year: '半年', year: '年', two_years: '兩年', three_years: '三年', four_years: '四年', five_years: '五年' },
+  en: { month: 'month', quarter: 'quarter', half_year: '6 months', year: 'year', two_years: '2 years', three_years: '3 years', four_years: '4 years', five_years: '5 years' },
+  ja: { month: '月', quarter: '四半期', half_year: '半年', year: '年', two_years: '2年', three_years: '3年', four_years: '4年', five_years: '5年' },
+  id: { month: 'bulan', quarter: 'triwulan', half_year: '6 bulan', year: 'tahun', two_years: '2 tahun', three_years: '3 tahun', four_years: '4 tahun', five_years: '5 tahun' },
+  fr: { month: 'mois', quarter: 'trimestre', half_year: '6 mois', year: 'an', two_years: '2 ans', three_years: '3 ans', four_years: '4 ans', five_years: '5 ans' },
+  es: { month: 'mes', quarter: 'trimestre', half_year: '6 meses', year: 'año', two_years: '2 años', three_years: '3 años', four_years: '4 años', five_years: '5 años' }
 }
+const translations = { zh, en, ...additionalLabels }
 
 export function useLabels() {
-  const { sites } = useMonitor()
-  const locale = computed(() => {
-    const value = sites[0]?.config?.default_language
-    return (value && value !== 'auto' ? value : navigator.language).toLowerCase().startsWith('zh') ? 'zh' : 'en'
-  })
+  const { locale, setLanguage } = useMonitor()
   function t(key, values = {}) {
-    let message = (locale.value === 'zh' ? zh : en)[key] || key
+    const labels = translations[locale.value]
+    let message = Object.hasOwn(labels, key) ? labels[key] : Object.hasOwn(en, key) ? en[key] : key
     for (const [name, value] of Object.entries(values)) message = message.replace('{' + name + '}', String(value))
     return message
   }
@@ -155,5 +160,5 @@ export function useLabels() {
     const units = billingUnits[locale.value]
     return Object.hasOwn(units, cycle) ? units[cycle] : cycle
   }
-  return { locale, t, billingUnit }
+  return { locale, t, billingUnit, setLanguage }
 }

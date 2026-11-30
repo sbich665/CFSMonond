@@ -1,16 +1,19 @@
 <script setup>
 import { computed } from 'vue'
 import { useLabels } from '../utils/i18n.js'
-import { bytes, capacityLabel, epochMillis, expiryInfo, format, gpuDevices, number, percent, percentLabel, reportTimestamp, timeLabel } from '../utils/metrics.js'
+import { bytes, capacityLabel, epochMillis, expiryInfo, fieldText, format, gpuDevices, number, percent, percentLabel, reportTimestamp, timeLabel } from '../utils/metrics.js'
 
 const props = defineProps({
   server: { type: Object, required: true }, now: { type: Number, required: true },
   online: Boolean, live: Boolean, switches: { type: Object, required: true }
 })
 const { t, billingUnit } = useLabels()
+const cpu = computed(() => {
+  const cores = number(props.server.cpu_cores)
+  return [cores > 0 ? format(cores, ' ' + t('cores')) : '', fieldText(props.server.cpu_info)].filter(Boolean).join(' · ')
+})
 const identity = computed(() => [
-  ['architecture', props.server.arch], ['cpu_info', props.server.cpu_info],
-  ['cpu_cores', format(number(props.server.cpu_cores))],
+  ['architecture', props.server.arch], ['CPU', cpu.value],
   ['os', props.server.os], ['kernel_version', props.server.kernel_version]
 ])
 const capacities = computed(() => [
@@ -115,7 +118,10 @@ const autoRenewal = computed(() => {
           </tr>
         </tbody>
       </table>
-      <dl v-if="fee || expiry || autoRenewal" class="aqua-detail-spec">
+      <dl v-if="lastReport || fee || expiry || autoRenewal" class="aqua-detail-spec">
+        <div v-if="lastReport">
+          <dt>{{ t('agentLastReport') }}</dt><dd><time :datetime="new Date(lastReport).toISOString()">{{ timeLabel(lastReport) }}</time></dd>
+        </div>
         <div v-if="fee"><dt>{{ t('fee') }}</dt><dd>{{ fee }}</dd></div>
         <div v-if="expiry"><dt>{{ t('expire_date') }}</dt><dd><time :datetime="expiry.date">{{ expiry.date }}</time> <small>{{ expiryText }}</small></dd></div>
         <div v-if="autoRenewal"><dt>{{ t('auto_renewal') }}</dt><dd>{{ autoRenewal }}</dd></div>

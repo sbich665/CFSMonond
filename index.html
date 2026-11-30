@@ -16,6 +16,7 @@
           radial-gradient(ellipse at 43% 0, #fff9, transparent 72%), linear-gradient(#fbfcfd, #eef2f6 16%, #dfe5ec 47%, #c4cedb 89%, #aebbcd);
         --startup-ink: #263649;
         display: grid;
+        position: relative;
         grid-template: minmax(0, 1fr) auto minmax(0, 1fr) / minmax(0, 1fr);
         justify-items: center;
         box-sizing: border-box;
@@ -28,9 +29,8 @@
         font: 14px/1.5 var(--aqua-font-family, "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif);
         text-align: center;
       }
-      #aqua-startup:not([hidden]) ~ #app, #aqua-startup [lang="en"],
-      html:lang(en) #aqua-startup [lang="zh"] { display: none; }
-      html:lang(en) #aqua-startup [lang="en"] { display: inline; }
+      #aqua-startup:not([hidden]) ~ #app { display: none; }
+      #aqua-startup-language { position: absolute; inset-block-start: clamp(.65rem, 3vw, 2rem); inset-inline-end: clamp(.65rem, 3vw, 2rem); }
       @media (prefers-color-scheme: dark) {
         html:not([data-theme="light"]) body:has(#aqua-startup:not([hidden])) {
           background-image: var(--aqua-custom-wallpaper, linear-gradient(156deg, #384b62 8%, #243549 51%, #152232));
@@ -56,7 +56,11 @@
         inline-size: min(100%, 24rem);
         padding-block-end: 1em;
       }
-      #aqua-startup-title[role="status"] { margin: 0; font-size: clamp(1.1rem, 3vw, 1.4rem); font-weight: 600; line-height: 1.35; letter-spacing: normal; }
+      #aqua-startup-title[role="status"] {
+        display: grid; align-items: center; block-size: 2lh; margin: 0;
+        font-size: clamp(1.1rem, 3vw, 1.4rem); font-weight: 600; line-height: 1.35;
+        letter-spacing: normal; overflow-wrap: anywhere;
+      }
       #aqua-startup .aqua-startup-track {
         overflow: hidden;
         margin: 1em auto 0;
@@ -98,11 +102,9 @@
   <body>
     <div id="cfs-aqua">
       <section id="aqua-startup" aria-labelledby="aqua-startup-title" tabindex="-1">
+        <div id="aqua-startup-language"></div>
         <div class="aqua-startup-panel">
-          <h1 id="aqua-startup-title" role="status">
-            <span lang="zh" data-error="监控面板未能载入">正在打开监控面板</span>
-            <span lang="en" data-error="Could not open the monitor">Opening the monitor</span>
-          </h1>
+          <h1 id="aqua-startup-title" role="status">正在打开监控面板</h1>
           <div class="aqua-startup-track" aria-hidden="true"></div>
         </div>
         <div class="aqua-startup-more">
@@ -111,8 +113,8 @@
           <p id="aqua-startup-error" role="alert" hidden></p>
           <div class="aqua-startup-recovery">
             <div>
-              <p id="aqua-startup-hint"><span lang="zh">主题资源尚未就绪，可刷新本页重试。</span><span lang="en">Theme files are taking longer to load. Refresh this page to try again.</span></p>
-              <button id="aqua-startup-retry" type="button" hidden><span lang="zh">重新载入</span><span lang="en">Reload</span></button>
+              <p id="aqua-startup-hint">主题资源尚未就绪，可刷新本页重试。</p>
+              <button id="aqua-startup-retry" type="button" hidden>重新载入</button>
             </div>
           </div>
         </div>

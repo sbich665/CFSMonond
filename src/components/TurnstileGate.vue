@@ -26,6 +26,7 @@ function loadWidget() {
 <script setup>
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useLabels } from '../utils/i18n.js'
+import { htmlLanguage } from '../utils/language.js'
 
 const props = defineProps({ challenge: { type: Object, required: true } })
 const { t, locale } = useLabels()
@@ -48,7 +49,7 @@ async function render() {
     id = widget.render(target.value, {
       sitekey: props.challenge.siteKey,
       theme: document.documentElement.dataset.theme,
-      language: locale.value === 'zh' ? 'zh-cn' : 'en',
+      language: htmlLanguage(locale.value).toLowerCase(),
       size: target.value.clientWidth < 300 ? 'compact' : 'flexible',
       retry: 'never',
       'error-callback': () => { error.value = 'verifyFailed' },

@@ -132,6 +132,12 @@ body {
   box-shadow: inset 0 1px var(--aqua-rim-light), inset 0 -1px var(--aqua-rim-side),
     0 1px var(--aqua-glint), 0 .36em .76em -.42em var(--aqua-chrome-shadow);
 }
+#cfs-aqua .aqua-language-select {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  font-size: .9em;
+  text-overflow: ellipsis;
+}
 #cfs-aqua .aqua-brand {
   display: flex;
   align-items: center;
@@ -305,7 +311,10 @@ body {
   align-items: baseline;
   gap: var(--aqua-summary-gap);
 }
-#cfs-aqua [data-summary="realtimeNetwork"] { --aqua-summary-gap: clamp(.22em, .14em + .28cqi, .8em); }
+#cfs-aqua [data-summary="realtimeNetwork"] {
+  --aqua-summary-gap: clamp(.22em, .14em + .28cqi, .8em);
+  padding-inline: clamp(.22rem, .04rem + .35cqi, .5rem);
+}
 #cfs-aqua [data-summary="trafficSummary"] {
   --aqua-summary-gap: clamp(.18em, .1em + .13cqi, .67em);
   column-gap: calc(var(--aqua-column-gap) / 1.45);
@@ -313,8 +322,33 @@ body {
   padding-inline: calc(var(--aqua-gutter) / 1.6);
 }
 #cfs-aqua .aqua-summary-fields { flex: 1 0 auto; justify-content: space-between; }
-#cfs-aqua .aqua-summary-slash { color: var(--aqua-muted); font-weight: 400; }
+#cfs-aqua .aqua-summary-separator { color: var(--aqua-muted); font-weight: 400; }
 #cfs-aqua .aqua-summary-fields > div { flex: none; gap: clamp(.16em, .08em + .11cqi, .3em); }
+#cfs-aqua .aqua-summary-fields.aqua-summary-rates {
+  display: grid;
+  flex: 1 0 100%;
+  grid-template-columns: minmax(max-content, 1fr) minmax(5.5ch, 9ch) minmax(max-content, 1fr);
+  gap: clamp(.18em, .14em + .25cqi, .6em);
+}
+#cfs-aqua .aqua-summary-rates > div { grid-row: 1; }
+#cfs-aqua .aqua-summary-rates > [data-rate-side="start"] { grid-column: 1; justify-self: start; }
+#cfs-aqua .aqua-summary-rates > [data-rate-side="end"] { grid-column: 3; justify-self: end; }
+#cfs-aqua .aqua-summary-rates .aqua-summary-report {
+  grid-column: 2;
+  contain: inline-size;
+  justify-content: center;
+  min-inline-size: 0;
+  overflow: hidden;
+}
+#cfs-aqua .aqua-summary-report dd { min-inline-size: 0; max-inline-size: 100%; text-align: center; }
+#cfs-aqua .aqua-report-age {
+  display: block;
+  overflow: hidden;
+  color: var(--aqua-blue);
+  font-size: .88em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 #cfs-aqua [data-summary="trafficSummary"] .aqua-summary-fields > div { gap: clamp(.13em, .07em + .06cqi, .24em); }
 #cfs-aqua [data-summary="onlineNodes"] .aqua-summary-fields > div { gap: clamp(.2em, .12em + .15cqi, .4em); }
 #cfs-aqua :is(.aqua-summary-fields dt, .aqua-summary-empty) { color: var(--aqua-muted); }
@@ -467,6 +501,7 @@ body {
 #cfs-aqua .aqua-node-labels {
   --aqua-label-gap: calc(var(--aqua-column-gap) / 1.5);
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
   gap: var(--aqua-label-gap);
@@ -475,18 +510,13 @@ body {
   font-size: var(--aqua-reading-size);
   color: var(--aqua-muted);
 }
-#cfs-aqua .aqua-node-tags {
-  display: flex;
-  gap: var(--aqua-label-gap);
-  min-inline-size: 0;
-  overflow-x: auto;
-  padding-block: 2px;
-  scrollbar-width: none;
+#cfs-aqua .aqua-node-labels .aqua-label-badge { flex: none; max-inline-size: 100%; }
+#cfs-aqua :is(.aqua-node-labels .aqua-label-badge, .aqua-agent, .aqua-arch) {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
 }
-#cfs-aqua .aqua-node-tags:focus-visible { outline: 1px solid var(--aqua-blue); border-radius: 4px; }
-#cfs-aqua .aqua-node-tag { flex: none; }
-#cfs-aqua .aqua-group-tag { flex: none; max-inline-size: 100%; }
-#cfs-aqua .aqua-node-tags + .aqua-group-tag { max-inline-size: 50%; }
 #cfs-aqua .aqua-node-labels:only-child {
   grid-column: 1 / -1;
   inline-size: 100%;
@@ -565,16 +595,6 @@ body {
   max-height: none;
   white-space: nowrap;
 }
-#cfs-aqua .aqua-memory-capacity {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: flex-end;
-  gap: .18em var(--aqua-column-gap);
-  max-height: none;
-}
-#cfs-aqua .aqua-memory-capacity > span { min-inline-size: 0; }
-#cfs-aqua .aqua-report-age { flex: none; color: var(--aqua-blue); white-space: nowrap; }
 #cfs-aqua .aqua-measure[data-metric="traffic"] .aqua-measure-capacity { display: block; max-height: none; }
 #cfs-aqua .aqua-os-icon {
   flex: none;

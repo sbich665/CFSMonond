@@ -6,6 +6,7 @@ import { useConnections } from '../src/composables/usePageActivity.js'
 import { createApi } from '../src/utils/api.js'
 import { adminUrl, normalizeThemeOptions } from '../src/utils/config.js'
 import { mergeReadings, reportRows, trendSeries, trendTicks, trendTimeGrid } from '../src/utils/detailTrends.js'
+import { LANGUAGES, normalizeLanguage, resolveLanguage } from '../src/utils/language.js'
 import { openLive, socketUrl, subscribedIds } from '../src/utils/live.js'
 import {
   bootTrafficUsage, capacityLabel, capacityRows, expiryInfo, gpuDevices, isOnline, latestReportPatch, overviewStats, probeRows, probeWindows,
@@ -15,6 +16,16 @@ import { osIconUrl } from '../src/utils/osIcon.js'
 
 const base = 'https://test-worker.example'
 const instant = Date.parse('2026-11-27T06:30:00Z')
+
+test('language selection uses the stock choices, stored preference, site default, and browser fallback', () => {
+  assert.deepEqual(LANGUAGES.map(language => language.code), ['zh', 'zh-TW', 'en', 'ja', 'id', 'fr', 'es'])
+  assert.equal(normalizeLanguage(' ZH-tw '), 'zh-TW')
+  assert.equal(resolveLanguage('fr', 'zh', ['en-US']), 'fr')
+  assert.equal(resolveLanguage('invalid', 'es', ['zh-HK']), 'es')
+  assert.equal(resolveLanguage(null, 'auto', ['de', 'zh-Hant-HK', 'en']), 'zh-TW')
+  assert.equal(resolveLanguage(null, 'auto', ['in-ID']), 'id')
+  assert.equal(resolveLanguage(null, 'auto', ['de']), 'en')
+})
 
 test('detail time marks use clock-aligned major and minor intervals with room for labels', () => {
   const period = { start: instant + 24_000, end: instant + 624_000 }
@@ -410,7 +421,7 @@ test('WS timeout pauses explicitly and reconnect delay doubles on unexpected clo
   retry()
 })
 
-test('the shared loading screen waits for handshakes on entry, retry and timeout resume', t => {
+test('only startup and a confirmed timeout refresh cover the page while connecting', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   t.after(() => { delete globalThis.window; delete globalThis.document })
   globalThis.window = { location: { origin: base } }
@@ -426,7 +437,7 @@ test('the shared loading screen waits for handshakes on entry, retry and timeout
   const page = createApp({}).provide(MonitorKey, monitor).runWithContext(useConnections)
   const site = monitor.sites[0]
   site.config = { frontend_ws_timeout_minutes: 1 }
-  const showLoader = () => !monitor.startup.ready || monitor.showConnectionScreen.value
+  const showLoader = () => monitor.showStartup.value
   const subscribe = (retry = false) => page.connect(site, 'sg-01', [], () => {}, retry)
 
   page.prepare(site)
@@ -436,27 +447,43 @@ test('the shared loading screen waits for handshakes on entry, retry and timeout
   assert.equal(showLoader(), true)
   sockets[0].dispatchEvent(new Event('open'))
   assert.equal(showLoader(), false)
+  monitor.startup.presented = true
   sockets[0].close()
-  assert.equal(showLoader(), true)
+  assert.equal(showLoader(), false)
   t.mock.timers.tick(1000)
-  assert.equal(showLoader(), true)
+  assert.equal(showLoader(), false)
   sockets[1].dispatchEvent(new Event('open'))
   assert.equal(showLoader(), false)
   t.mock.timers.tick(60_000)
   assert.equal(page.timeoutSite.value, site)
   assert.equal(showLoader(), false)
+  const snapshot = Promise.withResolvers()
+  let refreshes = 0
+  const renewed = page.refreshTimedOut(site, () => { refreshes++; return snapshot.promise })
+  assert.equal(refreshes, 1)
+  assert.equal(showLoader(), true)
+  assert.equal(page.timeoutSite.value, undefined)
+  assert.equal(sockets.length, 2)
+  assert.equal(await page.refreshTimedOut(site, () => assert.fail('duplicate refresh')), false)
+  snapshot.resolve()
+  assert.equal(await renewed, true)
+  subscribe()
+  assert.equal(showLoader(), true)
+  sockets[2].dispatchEvent(new Event('open'))
+  assert.equal(showLoader(), false)
+  t.mock.timers.tick(60_000)
   page.stayDisconnected(site)
   subscribe()
-  assert.equal(sockets.length, 2)
+  assert.equal(sockets.length, 3)
   assert.equal(showLoader(), false)
   page.disconnect()
   page.prepare(site)
   page.connect(site, 'all', ['sg-01'], () => {})
-  assert.equal(sockets.length, 2)
+  assert.equal(sockets.length, 3)
   assert.equal(page.states.get(site.index), 'stopped')
   subscribe(true)
-  assert.equal(showLoader(), true)
-  sockets[2].dispatchEvent(new Event('open'))
+  assert.equal(showLoader(), false)
+  sockets[3].dispatchEvent(new Event('open'))
   assert.equal(showLoader(), false)
   page.disconnect()
 })

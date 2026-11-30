@@ -22,7 +22,7 @@
   --detail-close-size: 1.42rem;
   z-index: 1;
   display: grid;
-  grid-template-columns: var(--detail-close-size) minmax(0, 1fr) var(--detail-close-size);
+  grid-template-columns: min(28%, 8rem) minmax(0, 1fr) min(28%, 8rem);
   align-items: center;
   gap: var(--detail-gap);
   padding: clamp(.5rem, .35rem + .5cqi, .9rem) var(--detail-padding);
@@ -62,6 +62,7 @@
 
 #cfs-aqua .aqua-detail-close:hover { filter: brightness(1.12); }
 #cfs-aqua .aqua-detail-close:active { filter: brightness(.87); }
+#cfs-aqua .aqua-detail-header .aqua-language-select { justify-self: end; }
 
 #cfs-aqua .aqua-detail-scroll {
   container: aqua-detail / inline-size;
@@ -183,7 +184,6 @@
 }
 #cfs-aqua .aqua-chart-legend li { display: inline-flex; min-inline-size: 0; align-items: center; gap: .4em; }
 #cfs-aqua .aqua-chart-legend li span { overflow-wrap: anywhere; }
-#cfs-aqua .aqua-chart-legend strong { color: var(--aqua-ink); white-space: nowrap; }
 #cfs-aqua .aqua-chart-legend i { flex: 0 0 1em; block-size: .23em; border-radius: 99px; box-shadow: 0 1px var(--aqua-glint); }
 
 #cfs-aqua .aqua-chart {

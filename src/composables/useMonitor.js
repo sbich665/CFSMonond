@@ -2,20 +2,23 @@ import { computed, inject, reactive, shallowReactive, shallowRef } from 'vue'
 import { createApi } from '../utils/api.js'
 import { adminUrl, normalizeThemeOptions } from '../utils/config.js'
 import { fieldText, latestReportPatch } from '../utils/metrics.js'
+import { normalizeLanguage, readLanguagePreference, resolveLanguage, saveLanguagePreference } from '../utils/language.js'
 
 export const MonitorKey = Symbol('monitor')
 
 export function createMonitor(runtime) {
-  const startup = shallowReactive({ ready: false, error: null, redirecting: false })
+  const startup = shallowReactive({ ready: false, presented: false, error: null, redirecting: false })
   const connectionStates = shallowReactive(new Map())
-  const showConnectionScreen = computed(() => [...connectionStates.values()].some(
-    state => state === 'connecting' || state === 'reconnecting' || state === 'disconnected'
-  ))
+  const timeoutReloads = shallowReactive(new Set())
+  const showStartup = computed(() => !startup.ready || timeoutReloads.size > 0 ||
+    (!startup.presented && [...connectionStates.values()].some(state =>
+      state === 'connecting' || state === 'reconnecting' || state === 'disconnected')))
   const challenges = shallowRef([])
   const paused = new Map()
   const ratePeaks = shallowRef({ download: null, upload: null })
   const themeOptions = shallowRef(normalizeThemeOptions())
   const overviewFilters = reactive({ server_group: null, region: null, order: 'default' })
+  const languagePreference = shallowRef(readLanguagePreference())
 
   function login(base) {
     if (startup.redirecting) return
@@ -52,8 +55,17 @@ export function createMonitor(runtime) {
     return site
   })
   const entries = computed(() => sites.flatMap(site => (site.list?.servers ?? []).map(row => ({ site, row }))))
+  const locale = computed(() => resolveLanguage(languagePreference.value, sites[0]?.config?.default_language))
   const serverGroups = computed(() => [...new Set(entries.value.map(({ row }) => fieldText(row.server_group)))])
   const serverRegions = computed(() => [...new Set(entries.value.map(({ row }) => fieldText(row.region)).filter(Boolean))].sort())
+
+  function setLanguage(value) {
+    const code = normalizeLanguage(value)
+    if (!code || code === 'auto') return
+    languagePreference.value = code
+    saveLanguagePreference(code)
+    window.dispatchEvent(new CustomEvent('languageChanged', { detail: { lang: code } }))
+  }
 
   async function bootstrap() {
     await Promise.all(sites.map(async site => {
@@ -94,7 +106,7 @@ export function createMonitor(runtime) {
     return request
   }
 
-  return { runtime, sites, startup, connectionStates, showConnectionScreen, entries, serverGroups, serverRegions, overviewFilters, challenges, paused, ratePeaks, themeOptions, bootstrap, login, list }
+  return { runtime, sites, startup, connectionStates, timeoutReloads, showStartup, entries, serverGroups, serverRegions, overviewFilters, challenges, paused, ratePeaks, themeOptions, locale, setLanguage, bootstrap, login, list }
 }
 
 export function useMonitor() {
