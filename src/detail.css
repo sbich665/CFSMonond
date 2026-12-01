@@ -1,3 +1,15 @@
+#cfs-aqua {
+  --aqua-detail-backdrop: rgb(19 32 51 / 54%);
+  --aqua-detail-shadow-near: #14213866;
+  --aqua-detail-shadow-far: #121d35a3;
+  --aqua-close-border: #a83c43;
+  --aqua-close-bg: radial-gradient(ellipse at 50% 18%, #ffebe2d9, transparent 54%),
+    linear-gradient(#ffb6ab, #f47d73 44%, #ca444c 53%, #f98680);
+  --aqua-close-shadow: inset 0 1px #fff6edbd, inset 0 -1px #922b343b, 0 1px 2px #572a4377;
+  --aqua-close-ink: #641822;
+  --aqua-close-glint: #ffffff8f;
+}
+
 #cfs-aqua .aqua-detail-window {
   --detail-gap: clamp(.65rem, .44rem + .9cqi, 1.3rem);
   --detail-padding: clamp(.6rem, .4rem + 1.05cqi, 1.4rem);
@@ -12,11 +24,12 @@
   border: 1px solid var(--aqua-chrome-edge);
   border-radius: .82rem;
   background: var(--aqua-content);
-  box-shadow: 0 0 0 1px var(--aqua-rim-side), 0 .55em 1.3em #14213866, 0 1.6em 4.6em #121d35a3;
+  box-shadow: 0 0 0 1px var(--aqua-rim-side), 0 .55em 1.3em var(--aqua-detail-shadow-near),
+    0 1.6em 4.6em var(--aqua-detail-shadow-far);
 }
 
 #cfs-aqua .aqua-detail-window[open] { display: grid; }
-#cfs-aqua .aqua-detail-window::backdrop { background: rgb(19 32 51 / 54%); }
+#cfs-aqua .aqua-detail-window::backdrop { background: var(--aqua-detail-backdrop); }
 
 #cfs-aqua .aqua-detail-header {
   --detail-close-size: 1.42rem;
@@ -46,18 +59,18 @@
   place-items: center;
   inline-size: var(--detail-close-size);
   aspect-ratio: 1;
-  border: 1px solid #a83c43;
+  border: 1px solid var(--aqua-close-border);
   border-radius: 50%;
   padding: 0;
-  background: radial-gradient(ellipse at 50% 18%, #ffebe2d9, transparent 54%), linear-gradient(#ffb6ab, #f47d73 44%, #ca444c 53%, #f98680);
-  box-shadow: inset 0 1px #fff6edbd, inset 0 -1px #922b343b, 0 1px 2px #572a4377;
+  background: var(--aqua-close-bg);
+  box-shadow: var(--aqua-close-shadow);
 }
 
 #cfs-aqua .aqua-detail-close::before {
   content: '×';
-  color: #641822;
+  color: var(--aqua-close-ink);
   font: 700 1rem/1 var(--aqua-font-family);
-  text-shadow: 0 1px #ffffff8f;
+  text-shadow: 0 1px var(--aqua-close-glint);
 }
 
 #cfs-aqua .aqua-detail-close:hover { filter: brightness(1.12); }

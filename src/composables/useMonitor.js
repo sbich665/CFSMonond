@@ -1,9 +1,10 @@
 import { computed, inject, reactive, shallowReactive, shallowRef } from 'vue'
 import { createApi } from '../utils/api.js'
 import { adminUrl, normalizeThemeOptions } from '../utils/config.js'
-import { getStorage } from '../utils/http.js'
 import { fieldText, latestReportPatch } from '../utils/metrics.js'
-import { normalizeLanguage, readLanguagePreference, resolveLanguage, saveLanguagePreference } from '../utils/language.js'
+import {
+  clearLanguagePreference, normalizeLanguage, readLanguagePreference, resolveLanguage, saveLanguagePreference
+} from '../utils/language.js'
 
 export const MonitorKey = Symbol('monitor')
 
@@ -66,11 +67,7 @@ export function createMonitor(runtime) {
     if (!code) return
     if (code === 'auto') {
       languagePreference.value = ''
-      try {
-        getStorage()?.removeItem('language_preference')
-      } catch {
-        saveLanguagePreference('')
-      }
+      clearLanguagePreference()
       if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
         window.dispatchEvent(new CustomEvent('languageChanged', { detail: { lang: locale.value } }))
       }

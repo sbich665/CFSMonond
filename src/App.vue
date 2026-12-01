@@ -9,7 +9,7 @@ import TurnstileGate from './components/TurnstileGate.vue'
 import { useMonitor } from './composables/useMonitor.js'
 import { useThemeSettings } from './composables/useThemeSettings.js'
 import { adminUrl } from './utils/config.js'
-import { applyCustomWallpaper, applyFavicon, firstNonEmpty, injectFooterHtml, injectHeadHtml } from './utils/customInject.js'
+import { applyCustomizations } from './utils/customInject.js'
 import { useLabels } from './utils/i18n.js'
 import { ID_LIMIT, subscribedIds } from './utils/live.js'
 
@@ -67,15 +67,8 @@ function changeMobile({ matches }) {
 }
 
 watchEffect(() => {
-  applyCustomWallpaper(primary.value.config, runtime, mobileView.value, primary.value.base)
+  applyCustomizations(primary.value.config, runtime, { isMobile: mobileView.value, base: primary.value.base })
 })
-
-watch(() => primary.value.config, config => {
-  if (!config) return
-  applyFavicon(config.favicon, primary.value.base)
-  injectHeadHtml(config.custom_head)
-  injectFooterHtml(firstNonEmpty(config.custom_script, config.custom_scripts, config.custom_footer))
-}, { immediate: true })
 
 watchEffect(() => {
   document.title = siteName.value

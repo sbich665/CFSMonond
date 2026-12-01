@@ -29,6 +29,24 @@ export function clearJwt(storage) {
   }
 }
 
+export function readJsonStorage(key, storage = getStorage()) {
+  try {
+    const raw = storage?.getItem(key)
+    return raw ? JSON.parse(raw) : null
+  } catch {
+    return null
+  }
+}
+
+export function writeJsonStorage(key, value, storage = getStorage()) {
+  try {
+    if (value === null || value === undefined) storage?.removeItem(key)
+    else storage?.setItem(key, JSON.stringify(value))
+  } catch {
+    // Ignore storage write failures when browser storage is unavailable.
+  }
+}
+
 export async function fetchJson(fetcher, url, { jwt, method = 'GET', body, turnstileToken, verified, signal } = {}) {
   const headers = { Accept: 'application/json' }
   if (jwt) headers.Authorization = 'Bearer ' + jwt

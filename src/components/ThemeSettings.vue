@@ -1,6 +1,7 @@
 <script setup>
 import { ref, watch } from 'vue'
 import { useMonitor } from '../composables/useMonitor.js'
+import { isPlainObject } from '../utils/config.js'
 import { useLabels } from '../utils/i18n.js'
 
 const props = defineProps({ settings: { type: Object, required: true } })
@@ -32,7 +33,7 @@ function parseJsonObject() {
     jsonError.value = t('invalidJson')
     return null
   }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+  if (!isPlainObject(parsed)) {
     jsonError.value = t('jsonMustBeObject')
     return null
   }

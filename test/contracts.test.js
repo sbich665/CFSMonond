@@ -6,16 +6,21 @@ import { createApp, createSSRApp } from 'vue'
 import { compileTemplate } from 'vue/compiler-sfc'
 import { renderToString } from 'vue/server-renderer'
 import { createMonitor, MonitorKey } from '../src/composables/useMonitor.js'
-import { useConnections } from '../src/composables/usePageActivity.js'
+import { createBatchBuffer, useConnections } from '../src/composables/usePageActivity.js'
 import { createApi } from '../src/utils/api.js'
-import { adminUrl, normalizeThemeOptions } from '../src/utils/config.js'
-import { mergeReadings, reportRows, trendSeries, trendTicks, trendTimeGrid, trendTimeLabel } from '../src/utils/detailTrends.js'
-import { LANGUAGES, normalizeLanguage, resolveLanguage } from '../src/utils/language.js'
+import { adminUrl, isPlainObject, normalizeThemeOptions } from '../src/utils/config.js'
+import { buildFieldSets, fieldValue } from '../src/utils/detailFields.js'
+import {
+  buildDetailCharts, mergeReadings, reportRows, trendSeries, trendTicks, trendTimeGrid, trendTimeLabel
+} from '../src/utils/detailTrends.js'
+import { readJsonStorage, writeJsonStorage } from '../src/utils/http.js'
+import { clearLanguagePreference, LANGUAGES, normalizeLanguage, resolveLanguage } from '../src/utils/language.js'
 import { openLive, socketUrl, subscribedIds } from '../src/utils/live.js'
 import {
   bootTrafficUsage, capacityLabel, capacityRows, expiryInfo, expiryText, format, formatFee, gpuDevices,
-  isOnline, latestReportPatch, mergeSwitches, nonNegative, normalizeFlag, overviewStats, probeRows, probeWindows,
-  sampleMetrics, sampleTimestamp, shareByteUnits, sitesOverviewStats, sortOverviewEntries, trafficBreakdown, uptimeDays
+  isOnline, latestReportPatch, loadAverageText, mergeSwitches, nonNegative, normalizeFlag, overviewStats, probeRows,
+  probeWindows, sampleMetrics, sampleTimestamp, shareByteUnits, sitesOverviewStats, sortOverviewEntries,
+  trafficBreakdown, uptimeDays
 } from '../src/utils/metrics.js'
 import { osIconUrl } from '../src/utils/osIcon.js'
 
@@ -746,4 +751,179 @@ test('ServerCard transfer bar renders traffic before speed without dangling sepa
   assert.equal(css.includes('inline-size: min(100%, 29ch)'), false)
   assert.match(css, /@container\s*\(inline-size\s*<\s*30em\)\s*\{[\s\S]*?\.aqua-transfer\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/)
   assert.match(css, /@container\s+aqua-transfer\s*\(inline-size\s*<\s*26em\)\s*\{[\s\S]*?\.aqua-transfer-direction\s*\{\s*grid-column:\s*1\s*\/\s*-1;/)
+
+  const transferPos = sfc.indexOf('class="aqua-transfer"')
+  const connectionsPos = sfc.indexOf('class="aqua-server-connections"')
+  assert.ok(transferPos > -1 && connectionsPos > -1 && transferPos < connectionsPos)
+  assert.match(css, /\.aqua-transfer\s*\{[^}]*grid-row:\s*1\b/)
+  assert.match(css, /\.aqua-server-connections\s*\{[^}]*grid-row:\s*2\b/)
+  assert.match(css, /\.aqua-transfer\s*\+\s*\.aqua-server-connections\s*\{\s*box-shadow:\s*var\(--aqua-rule\)/)
+})
+
+test('detailFields formats values, respects visibility switches, and keeps load out of other public fields', () => {
+  const t = key => `t:${key}`
+  assert.equal(fieldValue('cpu', null, { locale: 'en', t }), '—')
+  assert.equal(fieldValue('ram_used', 1024, { locale: 'en', t }), '1,024 MB')
+  assert.equal(fieldValue('net_rx', 2048, { locale: 'en', t }), '2 KiB')
+  assert.equal(fieldValue('net_in_speed', 1024, { locale: 'en', t }), '1 KiB/s')
+  assert.equal(fieldValue('read_iops', 50, { locale: 'en', t }), '50 ops/s')
+  assert.equal(fieldValue('util', 33.5, { locale: 'en', t }), '33.5%')
+  assert.equal(fieldValue('await_ms', 4.2, { locale: 'en', t }), '4.2 ms')
+  assert.equal(fieldValue('traffic_limit', '1', { locale: 'en', t }), '1 GiB')
+  assert.equal(fieldValue('price', -1, { locale: 'en', t }), 't:free')
+  assert.equal(fieldValue('is_hidden', '1', { locale: 'en', t }), 't:hidden')
+  assert.equal(fieldValue('ip_v4', '1', { locale: 'en', t }), 't:reachable')
+  assert.equal(fieldValue('auto_renewal', '0', { locale: 'en', t }), 't:disabled')
+  assert.equal(fieldValue('traffic_calc_type', 'total', { locale: 'en', t }), 't:combined')
+  assert.equal(fieldValue('collect_interval', 5, { locale: 'en', t }), '5 s')
+  assert.equal(fieldValue('custom_obj', { ok: true }, { locale: 'en', t }), '{"ok":true}')
+
+  assert.deepEqual(buildFieldSets({ server: null, t }), [])
+  assert.deepEqual(buildFieldSets({ server: [], t }), [])
+
+  const sets = Object.fromEntries(buildFieldSets({
+    server: {
+      id: 'sg-01', arch: 'amd64', ip_v4: '1', ip_v6: '0',
+      cpu: 12, load: '0.2 0.3 0.4', load_avg: '0.2 0.3 0.4',
+      net_rx: 1024, price: '10', expire_date: '2027-01-01',
+      custom_ct: '1.1.1.1', ping_ct: 10,
+      disk: { read_bps: 512 },
+      sysConfig: { long_history_points: 120 },
+      extra_field: 'alpha'
+    },
+    switches: { show_tf: false, show_price: false, show_expire: false, custom_ct_name: 'CN2' },
+    locale: 'en',
+    t
+  }))
+
+  assert.deepEqual(sets.identity, [
+    ['id', 't:id', 'sg-01'],
+    ['arch', 't:architecture', 'amd64'],
+    ['ip_v4', 't:ipv4Only', 't:reachable'],
+    ['ip_v6', 't:ipv6Only', 't:unreachable']
+  ])
+  assert.deepEqual(sets.network, [])
+  assert.deepEqual(sets.billing, [])
+  assert.deepEqual(sets.probe, [['sysConfig.long_history_points', 't:long_history_points', '120']])
+  assert.deepEqual(sets.target, [['custom_ct', 'CN2', '1.1.1.1']])
+  assert.deepEqual(sets.io, [['disk.read_bps', 't:read_bps', '512 B/s']])
+  assert.deepEqual(sets.fields, [['extra_field', 't:extra_field', 'alpha']])
+})
+
+test('buildDetailCharts constructs standard and optional charts with three-state probes', () => {
+  const t = (key, values = {}) => values.minutes ? `${key}:${values.minutes}` : `t:${key}`
+  const basic = buildDetailCharts({
+    server: { cpu: 20, ping_ct: 0, ping_cu: false, loss_ct: null },
+    points: [],
+    switches: {},
+    locale: 'en',
+    t
+  })
+  assert.deepEqual(basic.map(chart => chart.key), ['cpu', 'memory', 'network', 'delay', 'loss', 'connection'])
+  assert.deepEqual(basic.find(chart => chart.key === 'delay').series.map(item => [item.label, item.current]), [['Telecom', 0]])
+  assert.deepEqual(basic.find(chart => chart.key === 'loss').series.map(item => [item.label, item.current]), [['Telecom', null]])
+
+  const full = buildDetailCharts({
+    server: {
+      cpu: 50, processes: 120, ram_used: 512, ram_total: 1024,
+      net_out_speed: 100, net_in_speed: 200,
+      disk: { read_bps: 1024, await_ms: 2 },
+      load: '0.5, 1.0, 1.5',
+      gpu_info: JSON.stringify([{ id: 0, name: 'RTX', info: 45 }])
+    },
+    points: [{ timestamp: instant, load_avg: '0.1 0.2 0.3', gpu_info: [{ id: 0, name: 'RTX', info: 30 }] }],
+    switches: {},
+    locale: 'en',
+    t
+  })
+  assert.deepEqual(full.map(chart => chart.key), ['cpu', 'memory', 'network', 'io', 'delay', 'loss', 'connection', 'load', 'gpu'])
+  assert.deepEqual(full.find(chart => chart.key === 'load').series.map(item => item.current), [0.5, 1, 1.5])
+  assert.deepEqual(full.find(chart => chart.key === 'gpu').series[0], {
+    label: 'RTX', axis: undefined, unit: undefined, current: 45, points: [[instant, 30]]
+  })
+})
+
+test('shared utility helpers check plain objects, load averages, JSON storage, and language clearing', () => {
+  assert.equal(isPlainObject({}), true)
+  assert.equal(isPlainObject(Object.create(null)), true)
+  assert.equal(isPlainObject(null), false)
+  assert.equal(isPlainObject([]), false)
+  assert.equal(isPlainObject(new Date()), false)
+
+  assert.equal(loadAverageText({ load_avg: ' 0.1 0.2 0.3 ' }), '0.1 0.2 0.3')
+  assert.equal(loadAverageText({ load_avg: '  ', load: '1.1, 2.2, 3.3' }), '1.1, 2.2, 3.3')
+  assert.equal(loadAverageText(null), '')
+
+  const saved = new Map([['bad', '{broken']])
+  const storage = {
+    getItem: key => saved.get(key) ?? null,
+    setItem: (key, value) => saved.set(key, value),
+    removeItem: key => saved.delete(key)
+  }
+  assert.equal(readJsonStorage('missing', storage), null)
+  assert.equal(readJsonStorage('bad', storage), null)
+  writeJsonStorage('ok', { a: 1 }, storage)
+  assert.deepEqual(readJsonStorage('ok', storage), { a: 1 })
+  writeJsonStorage('ok', null, storage)
+  assert.equal(readJsonStorage('ok', storage), null)
+
+  const previousWindow = globalThis.window
+  const removed = []
+  globalThis.window = {
+    localStorage: {
+      removeItem: key => removed.push(key),
+      setItem: () => assert.fail('Should not fall back when removeItem succeeds')
+    }
+  }
+  try {
+    clearLanguagePreference()
+    assert.deepEqual(removed, ['language_preference'])
+    const written = []
+    globalThis.window = {
+      localStorage: {
+        removeItem() { throw new Error('blocked') },
+        setItem: (key, value) => written.push([key, value])
+      }
+    }
+    clearLanguagePreference()
+    assert.deepEqual(written, [['language_preference', '']])
+  } finally {
+    if (previousWindow === undefined) delete globalThis.window
+    else globalThis.window = previousWindow
+  }
+})
+
+test('createBatchBuffer raw mode buffers until ready, respects limit, and throttles flushes to 1s', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const previousDocument = globalThis.document
+  globalThis.document = { hidden: false }
+  t.after(() => {
+    if (previousDocument === undefined) delete globalThis.document
+    else globalThis.document = previousDocument
+  })
+
+  const flushed = []
+  const batch = createBatchBuffer(items => flushed.push(items), { raw: true, limit: 2 })
+  batch.add({ bad: true }, instant, true)
+  batch.add({ samples: [{ ts: instant, data: { cpu: 1 } }] }, instant, false)
+  batch.add({ samples: [{ ts: instant + 1000, data: { cpu: 2 } }] }, instant + 1000, false)
+  batch.add({ samples: [{ ts: instant + 2000, data: { cpu: 3 } }] }, instant + 2000, false)
+  t.mock.timers.tick(2000)
+  assert.equal(flushed.length, 0)
+
+  batch.flush()
+  assert.equal(flushed.length, 1)
+  assert.deepEqual(flushed[0].map(item => item.update.samples[0].data.cpu), [2, 3])
+
+  batch.add({ samples: [{ ts: instant + 3000, data: { cpu: 4 } }] }, instant + 3000, true)
+  t.mock.timers.tick(500)
+  assert.equal(flushed.length, 1)
+  t.mock.timers.tick(500)
+  assert.equal(flushed.length, 2)
+  assert.equal(flushed[1][0].update.samples[0].data.cpu, 4)
+
+  batch.add({ samples: [{ ts: instant + 4000, data: { cpu: 5 } }] }, instant + 4000, true)
+  batch.clear()
+  t.mock.timers.tick(2000)
+  assert.equal(flushed.length, 2)
 })

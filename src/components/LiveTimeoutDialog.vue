@@ -25,7 +25,7 @@ onBeforeUnmount(() => dialog.value?.close())
       <p :id="descriptionId">{{ t('liveTimeoutMessage', { minutes }) }}</p>
       <div class="aqua-page-controls">
         <button class="aqua-button" type="button" autofocus @click="$emit('stay-disconnected')">{{ t('stayDisconnected') }}</button>
-        <button class="aqua-button aqua-live-resume" type="button" @click="$emit('resume')">{{ t('keepConnected') }}</button>
+        <button class="aqua-button aqua-button-primary aqua-live-resume" type="button" @click="$emit('resume')">{{ t('keepConnected') }}</button>
       </div>
     </dialog>
   </Teleport>

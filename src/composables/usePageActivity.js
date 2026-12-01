@@ -125,12 +125,36 @@ export function useConnections() {
   return { states, timeoutSite, prepare, connect, disconnect, showSnapshot, refreshTimedOut, stayDisconnected }
 }
 
-export function createBatchBuffer(flush) {
-  const pending = new Map()
+export function createBatchBuffer(onFlush, { raw = false, limit = Infinity } = {}) {
+  const pending = raw ? [] : new Map()
   let timer
   let lastFlushAt = -Infinity
 
-  function add(site, row, update, messageTimestamp) {
+  function flushNow() {
+    clearTimeout(timer)
+    timer = undefined
+    const batch = raw ? pending.splice(0) : [...pending.values()]
+    if (!raw) pending.clear()
+    if (!batch.length) return
+    lastFlushAt = performance.now()
+    if (!document.hidden) onFlush(batch)
+  }
+
+  function schedule() {
+    timer ??= setTimeout(flushNow, Math.max(0, 1000 - (performance.now() - lastFlushAt)))
+  }
+
+  function add(siteOrUpdate, rowOrTimestamp, updateOrReady = true, messageTimestamp) {
+    if (raw) {
+      if (!Array.isArray(siteOrUpdate?.samples)) return
+      pending.push({ update: siteOrUpdate, messageTimestamp: rowOrTimestamp })
+      if (Number.isFinite(limit) && pending.length > limit) pending.splice(0, pending.length - limit)
+      if (updateOrReady) schedule()
+      return
+    }
+    const site = siteOrUpdate
+    const row = rowOrTimestamp
+    const update = updateOrReady
     if (!Array.isArray(update?.samples)) return
     const key = site.index + ':' + row.id
     const current = pending.get(key)
@@ -146,20 +170,15 @@ export function createBatchBuffer(flush) {
     } else {
       pending.set(key, { site, id: String(row.id), patch })
     }
-    timer ??= setTimeout(() => {
-      timer = undefined
-      lastFlushAt = performance.now()
-      const batch = [...pending.values()]
-      pending.clear()
-      if (!document.hidden) flush(batch)
-    }, Math.max(0, 1000 - (performance.now() - lastFlushAt)))
+    schedule()
   }
 
   function clear() {
     clearTimeout(timer)
     timer = undefined
-    pending.clear()
+    if (raw) pending.length = 0
+    else pending.clear()
   }
 
-  return { add, clear }
+  return { add, flush: flushNow, clear }
 }

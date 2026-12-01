@@ -1,4 +1,5 @@
-import { clearJwt, fetchJson, getStorage, HttpError, readJwt } from './http.js'
+import { isPlainObject } from './config.js'
+import { clearJwt, fetchJson, getStorage, HttpError, readJsonStorage, readJwt, writeJsonStorage } from './http.js'
 
 export const HOURS = [0.167, 0.5, 1, 6, 12, 24, 48, 96, 168]
 const CREDENTIAL_LIFETIME = 3_600_000
@@ -14,13 +15,7 @@ export function createApi(base, {
   let config
   let configRequest
   let verificationRequest
-  let credential
-
-  try {
-    credential = JSON.parse(storage?.getItem(credentialKey) || 'null')
-  } catch {
-    credential = null
-  }
+  let credential = readJsonStorage(credentialKey, storage)
 
   function unauthorized() {
     clearJwt(storage)
@@ -49,12 +44,7 @@ export function createApi(base, {
 
   function setCredential(record) {
     credential = record
-    try {
-      if (record) storage?.setItem(credentialKey, JSON.stringify(record))
-      else storage?.removeItem(credentialKey)
-    } catch {
-      // The in-memory credential remains usable for the current page.
-    }
+    writeJsonStorage(credentialKey, record, storage)
   }
 
   async function exchangeToken(token) {
@@ -114,15 +104,14 @@ export function createApi(base, {
       return authorizedRequest('/api/history/all', { query: { id, hours }, signal })
     },
     async saveThemeOptions(options) {
-      if (!options || typeof options !== 'object' || Array.isArray(options)) {
+      if (!isPlainObject(options)) {
         throw new TypeError('Theme options must be an object')
       }
       const result = await authorizedRequest('/api/theme_options', {
         method: 'POST',
         body: { theme_options: options }
       }, true)
-      if (result.success !== true || !result.theme_options || typeof result.theme_options !== 'object' ||
-          Array.isArray(result.theme_options)) {
+      if (result.success !== true || !isPlainObject(result.theme_options)) {
         throw new Error('Theme options could not be saved')
       }
       return result.theme_options

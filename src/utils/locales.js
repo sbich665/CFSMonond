@@ -121,7 +121,6 @@ const rows = [
   ['stayDisconnected', '中斷連線', '切断する', 'Putuskan', 'Déconnecter', 'Desconectar'],
   ['keepConnected', '保持連線', '接続を続ける', 'Tetap terhubung', 'Rester connecté', 'Mantener la conexión'],
   ['retryConnection', '重新連線', '再接続', 'Hubungkan kembali', 'Reconnecter', 'Reconectar'],
-  ['back', '返回總覽', 'サーバー一覧に戻る', 'Kembali ke server', 'Retour aux serveurs', 'Volver a servidores'],
   ['range', '時間範圍', '表示期間', 'Rentang waktu', 'Période', 'Intervalo'],
   ['history', '資源歷史', 'リソース履歴', 'Riwayat sumber daya', 'Historique des ressources', 'Historial de recursos'],
   ['closeDetails', '關閉伺服器詳情', 'サーバー詳細を閉じる', 'Tutup detail server', 'Fermer les détails du serveur', 'Cerrar los detalles del servidor'],
@@ -158,7 +157,6 @@ const rows = [
   ['io', '磁碟 I/O', 'ディスク I/O', 'I/O disk', 'E/S disque', 'E/S de disco'],
   ['reports', '最近回報樣本', '最新の報告サンプル', 'Sampel laporan terbaru', 'Derniers échantillons', 'Últimas muestras'],
   ['target', '探測目標', '監視先', 'Target', 'Cible', 'Destino'],
-  ['samples', '取樣', 'サンプル', 'Sampel', 'Échantillons', 'Muestras'],
   ['reportTs', '回報時間', '報告時刻', 'Waktu laporan', 'Heure du rapport', 'Hora del informe'],
   ['reportAge', '批次延遲', '報告の遅れ', 'Usia laporan', 'Âge du rapport', 'Antigüedad del informe'],
   ['id', '伺服器 ID', 'サーバー ID', 'ID server', 'ID du serveur', 'ID del servidor'],
@@ -224,8 +222,7 @@ const rows = [
   ['dl', '下載', 'ダウンロード', 'Unduh', 'Réception', 'Bajada'],
   ['ul', '上傳', 'アップロード', 'Unggah', 'Envoi', 'Subida'],
   ['max', '雙向取較大值', '双方向の大きい方', 'Arah terbesar', 'Direction la plus élevée', 'Dirección de mayor consumo'],
-  ['combined', '雙向合計', '双方向の合計', 'Kedua arah', 'Les deux directions', 'Ambas direcciones'],
-  ['databaseUpgradeRequired', '監控後台需要升級資料庫', '監視データベースの更新が必要です', 'Basis data pemantau perlu diperbarui', 'La base du moniteur doit être mise à niveau', 'Hay que actualizar la base de datos del monitor']
+  ['combined', '雙向合計', '双方向の合計', 'Kedua arah', 'Les deux directions', 'Ambas direcciones']
 ]
 
 export const additionalLabels = Object.fromEntries(['zh-TW', 'ja', 'id', 'fr', 'es'].map((code, index) => [

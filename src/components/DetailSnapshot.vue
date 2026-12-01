@@ -4,7 +4,7 @@ import DirectionIcon from './DirectionIcon.vue'
 import { useLabels } from '../utils/i18n.js'
 import {
   bytes, capacityLabel, epochMillis, expiryInfo, expiryText as formatExpiryText, fieldText, format, formatFee,
-  gpuDevices, nonNegative, normalizeFlag, number, percent, percentLabel, reportTimestamp, timeLabel
+  gpuDevices, loadAverageText, nonNegative, normalizeFlag, number, percent, percentLabel, reportTimestamp, timeLabel
 } from '../utils/metrics.js'
 
 const props = defineProps({
@@ -43,7 +43,7 @@ const gpuNames = computed(() => graphics.value.map(gpu => gpu.label).join(' / ')
 const lastReport = computed(() => reportTimestamp(props.server))
 const bootLabel = computed(() => timeLabel(boot.value))
 const lastReportLabel = computed(() => timeLabel(lastReport.value))
-const loadAverage = computed(() => fieldText(props.server.load_avg) || fieldText(props.server.load) || '—')
+const loadAverage = computed(() => loadAverageText(props.server) || '—')
 const uptime = computed(() => {
   const stop = props.online && props.live ? props.now : lastReport.value
   if (boot.value === null || stop === null || stop < boot.value) return '—'

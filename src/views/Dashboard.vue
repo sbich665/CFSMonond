@@ -4,9 +4,9 @@ import LiveStatus from '../components/LiveStatus.vue'
 import LiveTimeoutDialog from '../components/LiveTimeoutDialog.vue'
 import OverviewSummary from '../components/OverviewSummary.vue'
 import ServerCard from '../components/ServerCard.vue'
+import SiteLoginNotice from '../components/SiteLoginNotice.vue'
 import { useMonitor, canRead } from '../composables/useMonitor.js'
 import { ReportClockKey, createBatchBuffer, useClock, useConnections, usePageActivity } from '../composables/usePageActivity.js'
-import { adminUrl } from '../utils/config.js'
 import { useLabels } from '../utils/i18n.js'
 import { subscribedIds, ID_LIMIT } from '../utils/live.js'
 import { fieldText, OFFLINE_AFTER_MS, reportTimestamp, sortOverviewEntries } from '../utils/metrics.js'
@@ -15,7 +15,7 @@ const props = defineProps({ forwardReports: Boolean })
 const emit = defineEmits(['server-report'])
 defineExpose({ resume: site => subscribe(site, true) })
 
-const { sites, startup, showStartup, entries, serverGroups, serverRegions, overviewFilters, login, list, themeOptions } = useMonitor()
+const { sites, startup, showStartup, entries, serverGroups, serverRegions, overviewFilters, login, list } = useMonitor()
 const { t } = useLabels()
 const search = ref('')
 const sortOptions = [
@@ -178,9 +178,7 @@ onUnmounted(() => { alive = false })
         <p v-if="site.configError || site.listError" class="aqua-state" role="alert">
           {{ site.base }} · {{ t('loadError') }} · {{ t((site.configError || site.listError).message) }}
         </p>
-        <p v-else-if="site.config && !canRead(site)" class="aqua-state">
-          {{ site.base }} · {{ t('loginRequired') }} <a v-if="themeOptions.show_admin_link" :href="adminUrl(site.base)">{{ t('admin') }}</a>
-        </p>
+        <SiteLoginNotice v-else :site="site" :source="site.base" />
         <LiveStatus v-if="canRead(site)" :state="states.get(site.index)" :source="sites.length > 1 ? site.base : ''" @resume="subscribe(site, true)" />
       </template>
       <p v-if="loading && !entries.length" class="aqua-state" role="status">{{ t('loading') }}</p>

@@ -47,6 +47,14 @@ export function saveLanguagePreference(code) {
   }
 }
 
+export function clearLanguagePreference() {
+  try {
+    getStorage()?.removeItem(storageKey)
+  } catch {
+    saveLanguagePreference('')
+  }
+}
+
 export function htmlLanguage(code) {
   return code === 'zh' ? 'zh-CN' : code
 }

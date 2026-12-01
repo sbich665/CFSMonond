@@ -2,14 +2,14 @@ import { safeWallpaperUrl } from './config.js'
 
 const injectedSlots = new WeakMap()
 
-export function firstNonEmpty(...values) {
+function firstNonEmpty(...values) {
   for (const value of values) {
     if (typeof value === 'string' && value.trim()) return value
   }
   return ''
 }
 
-export function resolveWallpaper(config, runtime, isMobile = false, base) {
+function resolveWallpaper(config, runtime, isMobile = false, base) {
   const desktop = safeWallpaperUrl(config?.custom_bg, base) || safeWallpaperUrl(runtime?.background)
   const mobile = safeWallpaperUrl(config?.custom_bg_mobile, base) || desktop
   return (isMobile ? mobile : desktop) || ''
@@ -26,7 +26,7 @@ export function applyCustomWallpaper(config, runtime, isMobile = false, base) {
   return url
 }
 
-export function safeFaviconUrl(value, base = typeof window !== 'undefined' ? window.location.href : undefined) {
+function safeFaviconUrl(value, base = typeof window !== 'undefined' ? window.location.href : undefined) {
   if (typeof value !== 'string') return ''
   const trimmed = value.trim()
   if (!trimmed || /[\u0000-\u001f\u007f]/.test(trimmed)) return ''
@@ -41,7 +41,7 @@ export function safeFaviconUrl(value, base = typeof window !== 'undefined' ? win
   }
 }
 
-export function applyFavicon(value, base) {
+function applyFavicon(value, base) {
   if (typeof document === 'undefined' || !document.head) return ''
   const href = safeFaviconUrl(value, base)
   if (!href) return ''
@@ -123,7 +123,7 @@ function cloneExecutableNode(node, doc) {
   return node.cloneNode(true)
 }
 
-export function injectHtmlSnippet(target, html, slot) {
+function injectHtmlSnippet(target, html, slot) {
   if (typeof document === 'undefined' || !target || typeof html !== 'string') return false
   const snippet = html.trim()
   if (!snippet) return false
@@ -156,11 +156,11 @@ export function injectHtmlSnippet(target, html, slot) {
   return true
 }
 
-export function injectHeadHtml(html) {
+function injectHeadHtml(html) {
   return typeof document !== 'undefined' ? injectHtmlSnippet(document.head, html, 'head') : false
 }
 
-export function injectFooterHtml(html) {
+function injectFooterHtml(html) {
   return typeof document !== 'undefined' ? injectHtmlSnippet(document.body, html, 'body') : false
 }
 

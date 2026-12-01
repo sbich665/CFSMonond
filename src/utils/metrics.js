@@ -1,3 +1,5 @@
+import { isPlainObject } from './config.js'
+
 export const PROBES = [
   ['ct', 'custom_ct', 'custom_ct_name'],
   ['cu', 'custom_cu', 'custom_cu_name'],
@@ -111,6 +113,10 @@ export function fieldText(value) {
   return typeof value === 'string' ? value.trim() : ''
 }
 
+export function loadAverageText(row) {
+  return fieldText(row?.load_avg) || fieldText(row?.load)
+}
+
 export function format(value, suffix = '', locale) {
   return value === null || value === undefined || value === ''
     ? '—'
@@ -161,10 +167,6 @@ function addReportedBytes(total, value) {
   return count !== null ? (total ?? 0) + count : total
 }
 
-function plainObject(value) {
-  return Boolean(value && typeof value === 'object' && !Array.isArray(value))
-}
-
 export function mergeSwitches(site, server) {
   return { ...site?.config, ...server?.sysConfig, ...site?.list?.sysConfig }
 }
@@ -186,7 +188,7 @@ export function overviewStats(entries, now) {
       stats.download = addReportedBytes(stats.download, row.net_in_speed)
       stats.upload = addReportedBytes(stats.upload, row.net_out_speed)
     }
-    if (site.list?.sysConfig?.show_tf !== false) {
+    if (mergeSwitches(site).show_tf !== false) {
       stats.bootTraffic.download = addReportedBytes(stats.bootTraffic.download, row.net_rx)
       stats.bootTraffic.upload = addReportedBytes(stats.bootTraffic.upload, row.net_tx)
       stats.periodTraffic.download = addReportedBytes(stats.periodTraffic.download, row.net_rx_monthly)
@@ -209,7 +211,7 @@ export function sitesOverviewStats(sites, now = Date.now()) {
   for (const site of sites) {
     const siteEntries = (site.list?.servers ?? []).map(row => ({ site, row }))
     const entry = overviewStats(siteEntries, now)
-    const apiStats = plainObject(site.list?.stats) ? site.list.stats : null
+    const apiStats = isPlainObject(site.list?.stats) ? site.list.stats : null
     const siteTotal = apiStats ? (nonNegative(apiStats.total) ?? entry.total) : entry.total
     const siteOnline = apiStats ? (nonNegative(apiStats.online) ?? entry.online) : entry.online
     const siteOffline = apiStats
@@ -234,7 +236,7 @@ export function sitesOverviewStats(sites, now = Date.now()) {
     summary.download = addReportedBytes(summary.download, siteDown)
     summary.upload = addReportedBytes(summary.upload, siteUp)
 
-    if (site.list?.sysConfig?.show_tf !== false) {
+    if (mergeSwitches(site).show_tf !== false) {
       const bootDown = entry.bootTraffic.download ?? (apiStats ? nonNegative(apiStats.globalNetRx) : null)
       const bootUp = entry.bootTraffic.upload ?? (apiStats ? nonNegative(apiStats.globalNetTx) : null)
       summary.bootTraffic.download = addReportedBytes(summary.bootTraffic.download, bootDown)
@@ -418,7 +420,7 @@ export function formatFee(server, switches, t, billingUnit, locale) {
 }
 
 function overviewSortValue({ row, site }, order, now) {
-  const switches = site.list?.sysConfig
+  const switches = mergeSwitches(site)
   switch (order) {
     case 'trafficUsed':
       return switches?.show_tf === false ? null : quotaUsage(row)
@@ -471,7 +473,7 @@ export function gpuDevices(value) {
   }
   if (!Array.isArray(value)) return []
   return value.flatMap((device, index) => {
-    if (!device || typeof device !== 'object' || Array.isArray(device)) return []
+    if (!isPlainObject(device)) return []
     const id = typeof device.id === 'number' && Number.isFinite(device.id) ? String(device.id) : fieldText(device.id)
     const name = fieldText(device.name)
     const readings = Object.fromEntries(['info', 'mem_used', 'mem_total', 'sm_clock', 'power'].map(key => [
@@ -484,7 +486,7 @@ export function gpuDevices(value) {
 
 export function sampleMetrics(sample) {
   const data = sample?.data || sample?.payload || sample?.metrics
-  return plainObject(data) ? data : null
+  return isPlainObject(data) ? data : null
 }
 
 export function sampleTimestamp(sample, data, fallbackTimestamp) {

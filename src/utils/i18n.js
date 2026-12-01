@@ -40,7 +40,7 @@ const zh = {
   live: '实时', limited: '前 500 台订阅实时更新', liveTimeoutTitle: '实时连接超时',
   liveTimeoutMessage: '本次连接已达到 {minutes} 分钟的时限。',
   stopped: '实时更新已暂停', stayDisconnected: '断开连接', keepConnected: '保持连接', retryConnection: '重新连接',
-  back: '返回总览', range: '时间范围', history: '资源历史',
+  range: '时间范围', history: '资源历史',
   closeDetails: '关闭服务器详情', serverStatus: '状态', serverBasics: '基础信息', resourceUsage: '资源使用情况',
   networkAndBilling: '网络与费用', processCount: '进程数', connectionCount: 'TCP / UDP 连接数', moreFields: '更多公开字段',
   tcp: 'TCP', udp: 'UDP', tcp_conn: 'TCP 连接数', udp_conn: 'UDP 连接数',
@@ -51,7 +51,7 @@ const zh = {
   hours: '{hours} 小时', days: '{days} 天', network: '网络与流量', hardware: '资源与进程',
   identity: '节点与系统', probe: '探针与上报', billing: '账单与流量策略', fields: '其他公开字段',
   io: '磁盘 I/O', reports: '最近上报样本', target: '探测目标',
-  samples: '采样', reportTs: '上报时间', reportAge: '批次延迟',
+  reportTs: '上报时间', reportAge: '批次延迟',
   id: '服务器 ID', name: '名称', server_group: '分组', tags: '标签', os: '操作系统',
   kernel_version: '内核版本', boot_time: '开机时间', sort_order: '显示顺序', is_hidden: '可见性',
   cpu: 'CPU 使用率', cpu_cores: 'CPU 核数', cpu_info: 'CPU 型号', load_avg: '平均负载',
@@ -68,8 +68,7 @@ const zh = {
   history_partition_id: '历史分区 ID', long_history_points: '长历史采样点数',
   read_bps: '读取速率', write_bps: '写入速率', read_iops: '读取 IOPS', write_iops: '写入 IOPS',
   await_ms: '平均等待时间', util: 'I/O 使用率', enabled: '启用', disabled: '关闭',
-  shown: '公开', hidden: '隐藏', dl: '下行', ul: '上行', max: '取双向较大值', combined: '双向合计',
-  databaseUpgradeRequired: '监控后台需要升级数据库'
+  shown: '公开', hidden: '隐藏', dl: '下行', ul: '上行', max: '取双向较大值', combined: '双向合计'
 }
 
 const en = {
@@ -111,7 +110,7 @@ const en = {
   live: 'Live', limited: 'First 500 servers live', liveTimeoutTitle: 'Live connection timed out',
   liveTimeoutMessage: 'This connection reached its {minutes}-minute limit.',
   stopped: 'Live updates paused', stayDisconnected: 'Disconnect', keepConnected: 'Keep connected', retryConnection: 'Reconnect',
-  back: 'Back to servers', range: 'Time range', history: 'Resource history',
+  range: 'Time range', history: 'Resource history',
   closeDetails: 'Close server details', serverStatus: 'Status', serverBasics: 'Server information', resourceUsage: 'Resource usage',
   networkAndBilling: 'Network and billing', processCount: 'Process count', connectionCount: 'TCP / UDP connections', moreFields: 'More public fields',
   tcp: 'TCP', udp: 'UDP', tcp_conn: 'TCP connections', udp_conn: 'UDP connections',
@@ -122,7 +121,7 @@ const en = {
   hours: '{hours} h', days: '{days} d', network: 'Network and traffic', hardware: 'Resources and processes',
   identity: 'Server and system', probe: 'Probe and reporting', billing: 'Billing and quota', fields: 'Other public fields',
   io: 'Disk I/O', reports: 'Latest report samples', target: 'Target',
-  samples: 'Samples', reportTs: 'Report time', reportAge: 'Report age',
+  reportTs: 'Report time', reportAge: 'Report age',
   id: 'Server ID', name: 'Name', server_group: 'Group', tags: 'Tags', os: 'Operating system',
   kernel_version: 'Kernel', boot_time: 'Boot time', sort_order: 'Sort order', is_hidden: 'Visibility',
   cpu: 'CPU usage', cpu_cores: 'CPU cores', cpu_info: 'CPU model', load_avg: 'Load average',
@@ -139,8 +138,7 @@ const en = {
   history_partition_id: 'History partition ID', long_history_points: 'History sample count',
   read_bps: 'Read rate', write_bps: 'Write rate', read_iops: 'Read IOPS', write_iops: 'Write IOPS',
   await_ms: 'I/O wait', util: 'I/O utilization', enabled: 'Enabled', disabled: 'Disabled',
-  shown: 'Public', hidden: 'Hidden', dl: 'Download', ul: 'Upload', max: 'Larger direction', combined: 'Both directions',
-  databaseUpgradeRequired: 'The monitor database needs an upgrade'
+  shown: 'Public', hidden: 'Hidden', dl: 'Download', ul: 'Upload', max: 'Larger direction', combined: 'Both directions'
 }
 
 const billingUnits = {

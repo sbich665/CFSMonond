@@ -152,9 +152,9 @@ function progress(value) {
             :title="'IPv' + version + ' ' + t('reachable')">v{{ version }}</span>
         </span>
         <span v-if="loadAverage || kernelVersion" class="aqua-meta-center">
-          <span v-if="loadAverage" class="aqua-meta-value aqua-server-load" :title="t('load_avg') + ' · ' + loadAverage">{{ loadAverage }}</span>
+          <span v-if="loadAverage" class="aqua-meta-value" :title="t('load_avg') + ' · ' + loadAverage">{{ loadAverage }}</span>
           <span v-if="loadAverage && kernelVersion" class="aqua-meta-separator" aria-hidden="true">|</span>
-          <span v-if="kernelVersion" class="aqua-meta-value aqua-server-kernel" :title="t('kernel_version') + ' · ' + kernelVersion">{{ kernelVersion }}</span>
+          <span v-if="kernelVersion" class="aqua-meta-value" :title="t('kernel_version') + ' · ' + kernelVersion">{{ kernelVersion }}</span>
         </span>
         <span v-if="agent" class="aqua-label-badge aqua-agent" :title="t('agent_version') + ' · ' + agent">{{ agent }}</span>
       </div>
@@ -162,26 +162,13 @@ function progress(value) {
         <span v-if="architecture" class="aqua-label-badge aqua-arch" :title="t('architecture') + ' ' + architecture">{{ architecture }}</span>
         <span v-if="systemLocation" class="aqua-system-reading aqua-meta-value" :title="systemLocation">{{ systemLocation }}</span>
         <div v-if="tags.length || group" class="aqua-node-labels" role="group" :aria-label="t(tags.length ? 'tags' : 'server_group')">
-          <span v-for="(tag, index) of tags" :key="index" class="aqua-label-badge aqua-node-tag" :title="tag">{{ tag }}</span>
-          <span v-if="group" class="aqua-label-badge aqua-group-tag" :title="t('server_group') + ' · ' + group">{{ group }}</span>
+          <span v-for="(tag, index) of tags" :key="index" class="aqua-label-badge" :title="tag">{{ tag }}</span>
+          <span v-if="group" class="aqua-label-badge" :title="t('server_group') + ' · ' + group">{{ group }}</span>
         </div>
       </div>
     </header>
     <div class="aqua-server-body">
       <div v-if="hasNetwork" class="aqua-server-network">
-        <dl v-if="connections.length || boot" class="aqua-server-connections">
-          <div v-for="[label, value] of connections" :key="label" class="aqua-connection-count" :title="label + ' ' + value">
-            <dt>{{ label }}</dt><dd><b>{{ value }}</b></dd>
-          </div>
-          <div v-if="boot" class="aqua-server-boot" :title="t('boot') + ' · ' + boot.label">
-            <dt class="aqua-sr-only">{{ t('boot') }}</dt>
-            <dd>
-              <time class="aqua-truncate" :datetime="boot.iso">{{ boot.label }}</time>
-              <span v-if="uptime && metrics[0]?.key !== 'cpu'" class="aqua-uptime aqua-truncate" :title="uptimeTitle + ' · ' + uptime"
-              ><span class="aqua-sr-only">{{ t('uptime') }} </span>{{ uptime }}</span>
-            </dd>
-          </div>
-        </dl>
         <dl v-if="directions.length" class="aqua-transfer">
           <div v-for="direction of directions" :key="direction.key" class="aqua-transfer-direction" :data-direction="direction.key">
             <dt><DirectionIcon :direction="direction.key" :active="direction.active" /><span class="aqua-sr-only">{{ t(direction.key) }}</span></dt>
@@ -195,6 +182,19 @@ function progress(value) {
                 <span class="aqua-sr-only">{{ t('speed') }} </span>
                 <b class="aqua-truncate" :title="direction.speed">{{ direction.speed }}</b>
               </span>
+            </dd>
+          </div>
+        </dl>
+        <dl v-if="connections.length || boot" class="aqua-server-connections">
+          <div v-for="[label, value] of connections" :key="label" :title="label + ' ' + value">
+            <dt>{{ label }}</dt><dd><b>{{ value }}</b></dd>
+          </div>
+          <div v-if="boot" class="aqua-server-boot" :title="t('boot') + ' · ' + boot.label">
+            <dt class="aqua-sr-only">{{ t('boot') }}</dt>
+            <dd>
+              <time class="aqua-truncate" :datetime="boot.iso">{{ boot.label }}</time>
+              <span v-if="uptime && metrics[0]?.key !== 'cpu'" class="aqua-uptime aqua-truncate" :title="uptimeTitle + ' · ' + uptime"
+              ><span class="aqua-sr-only">{{ t('uptime') }} </span>{{ uptime }}</span>
             </dd>
           </div>
         </dl>
@@ -224,7 +224,7 @@ function progress(value) {
           <span>{{ t('expires') }} <time :datetime="expiry.date">{{ expiry.date }}</time></span>
           <span class="aqua-expiry-days" :class="{ 'aqua-timeout': expiry.days < 0 }">{{ expiryText }}</span>
         </span>
-        <span v-if="fee" class="aqua-card-fee aqua-truncate" :title="fee"><span class="aqua-sr-only">{{ t('fee') }} </span><b>{{ fee }}</b></span>
+        <span v-if="fee" class="aqua-truncate" :title="fee"><span class="aqua-sr-only">{{ t('fee') }} </span><b>{{ fee }}</b></span>
         <span v-if="renewal" class="aqua-card-renewal aqua-truncate" :title="renewal">{{ renewal }}</span>
       </footer>
     </div>

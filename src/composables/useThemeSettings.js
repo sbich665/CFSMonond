@@ -1,12 +1,6 @@
 import { ref } from 'vue'
-import { normalizeThemeOptions } from '../utils/config.js'
+import { isPlainObject, normalizeThemeOptions } from '../utils/config.js'
 import { useMonitor } from './useMonitor.js'
-
-function isPlainObject(value) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
-  const proto = Object.getPrototypeOf(value)
-  return proto === Object.prototype || proto === null
-}
 
 export function useThemeSettings() {
   const { sites, themeOptions } = useMonitor()

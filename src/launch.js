@@ -1,4 +1,5 @@
-import { readRuntime, safeWallpaperUrl } from './utils/config.js'
+import { readRuntime } from './utils/config.js'
+import { applyCustomWallpaper } from './utils/customInject.js'
 import { htmlLanguage, readLanguagePreference, resolveLanguage } from './utils/language.js'
 
 const screen = document.getElementById('aqua-startup')
@@ -27,13 +28,11 @@ document.getElementById('aqua-startup-hint').hidden = true
 retry.hidden = false
 retry.addEventListener('click', () => window.location.reload())
 
+let runtime
 try {
-  const runtime = readRuntime()
+  runtime = readRuntime()
   if (runtime.title && !document.title) document.title = runtime.title
-  const background = safeWallpaperUrl(runtime.background)
-  if (background) {
-    document.body.style.setProperty('--aqua-custom-wallpaper', 'url(' + JSON.stringify(background) + ')')
-  }
+  applyCustomWallpaper(null, runtime)
 } catch {
   // Invalid runtime configuration is surfaced when mounting the application.
 }
@@ -68,4 +67,4 @@ import('./main.js').then(({ mount }) => mount({
   onLoadingChange: setLoading,
   onStartupError: showError,
   onStartupLanguage: setLanguage
-})).catch(showError)
+}, runtime)).catch(showError)

@@ -60,8 +60,14 @@ export function adminUrl(base, pageOrigin = window.location.origin) {
   return (base === pageOrigin ? '' : base) + '/admin#/admin'
 }
 
+export function isPlainObject(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const proto = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
 export function normalizeThemeOptions(options) {
-  const raw = options && typeof options === 'object' && !Array.isArray(options) ? options : {}
+  const raw = isPlainObject(options) ? options : {}
   const count = Number(raw.three_net_panel_count ?? 3)
   return {
     ...raw,

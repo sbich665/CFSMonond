@@ -57,14 +57,14 @@ const columns = computed(() => {
                 <span class="aqua-path-reading" :title="row.delay && t('latestDelay') + ' · ' + row.delay">{{ row.delay }}</span>
               </div>
             </td>
-            <td class="aqua-path-loss" :class="{ 'aqua-timeout': row.lossTimeout }">
+            <td :class="{ 'aqua-timeout': row.lossTimeout }">
               <div class="aqua-path-value" :data-column-readings="row.lossRate && !row.lossTimeout ? column.lossReadings : undefined">
                 <ProbeSparkline v-if="row.lossAveraged" kind="loss" :name="row.name" :trend="row.trend" />
                 <span class="aqua-path-reading" :title="row.lossRate && t(row.lossAveraged ? 'avgLoss' : 'last_updated') + ' · ' + row.lossRate">{{ row.lossRate }}</span>
               </div>
             </td>
           </tr>
-          <tr v-else class="aqua-path-spacer" aria-hidden="true"><td></td><td></td><td></td></tr>
+          <tr v-else aria-hidden="true"><td></td><td></td><td></td></tr>
         </template>
       </tbody>
     </table>

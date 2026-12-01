@@ -26,5 +26,5 @@ const src = computed(() => icons[props.direction][props.active ? 'active' : 'idl
 </script>
 
 <template>
-  <img :src="src" class="aqua-emoji-arrow aqua-direction-icon" :class="{ 'is-active': active }" alt="" aria-hidden="true" decoding="async">
+  <img :src="src" class="aqua-direction-icon" :class="{ 'is-active': active }" alt="" aria-hidden="true" decoding="async">
 </template>

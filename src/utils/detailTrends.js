@@ -1,4 +1,6 @@
-import { number, sampleMetrics, sampleTimestamp } from './metrics.js'
+import {
+  PROBES, gpuDevices, loadAverageText, number, percent, probeName, sampleMetrics, sampleTimestamp
+} from './metrics.js'
 
 export const REALTIME_HOURS = 0.167
 
@@ -95,4 +97,41 @@ export function trendTicks(series, fixedMax, integer) {
   const step = [1, 2, 2.5, 5, 10].find(value => value * magnitude >= target) * magnitude
   const interval = integer ? Math.ceil(step) : step
   return Array.from({ length: 5 }, (_, index) => interval * (4 - index))
+}
+
+export function buildDetailCharts({ server, points = [], switches = {}, locale, t } = {}) {
+  const current = server ?? {}
+  const line = (label, read, options) => trendSeries(label, read, points, current, options)
+  const field = (label, key, options) => line(t(label), row => row[key], options)
+  const capacity = key => row => percent(number(row[key + '_used']), number(row[key + '_total']))
+  const probeLines = prefix => PROBES.map(probe =>
+    line(probeName(probe, switches, locale), row => row[prefix + probe[0]], { probe: true }))
+  const ioLines = [
+    ['read_bps'], ['write_bps'], ['read_iops', ' ops/s'], ['write_iops', ' ops/s'], ['await_ms', ' ms'], ['util', '%']
+  ].map(([key, unit]) => line(t(key), row => row.disk?.[key], { axis: unit ? 'right' : undefined, unit }))
+  const gpuByRow = new Map()
+  const gpuNames = new Map()
+  for (const row of [...points, current]) {
+    const devices = gpuDevices(row.gpu_info)
+    if (!devices.length) continue
+    gpuByRow.set(row, devices)
+    for (const gpu of devices) gpuNames.set(gpu.key, gpu.label)
+  }
+  const list = [
+    { key: 'cpu', title: t('cpuAndProcesses'), unit: '%', max: 100, rightInteger: true, series: [
+      line('CPU', row => row.cpu), field('processCount', 'processes', { axis: 'right', unit: '' })
+    ] },
+    { key: 'memory', title: t('memory'), unit: '%', max: 100, series: [line(t('memory'), capacity('ram')), line(t('swap'), capacity('swap'))] },
+    { key: 'network', title: t('speed'), unit: 'B/s', series: [field('up', 'net_out_speed'), field('down', 'net_in_speed')] },
+    { key: 'io', title: t('io'), unit: 'B/s', optional: true, series: ioLines },
+    { key: 'delay', title: t('delay'), unit: ' ms', series: probeLines('ping_') },
+    { key: 'loss', title: t('loss'), unit: '%', max: 100, series: probeLines('loss_') },
+    { key: 'connection', title: t('connectionCount'), integer: true, series: [field('tcp', 'tcp_conn'), field('udp', 'udp_conn')] },
+    { key: 'load', title: t('load_avg'), optional: true, series: [1, 5, 15].map((minutes, index) =>
+      line(t('minutes', { minutes }), row => loadAverageText(row).split(/[\s,]+/)[index])) },
+    { key: 'gpu', title: 'GPU', unit: '%', max: 100, optional: true, series: [...gpuNames].map(([key, label]) =>
+      line(label, row => gpuByRow.get(row)?.find(gpu => gpu.key === key)?.info)) }
+  ]
+  return list.map(chart => ({ ...chart, series: chart.series.filter(item => item.current !== undefined || item.points.length) }))
+    .filter(chart => !chart.optional || chart.series.length)
 }
