@@ -1,9 +1,34 @@
-import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { latestReportPatch } from '../utils/metrics.js'
 import { ID_LIMIT, openLive } from '../utils/live.js'
 import { useMonitor } from './useMonitor.js'
 
 export const ReportClockKey = Symbol('report-clock')
+
+export function useClock(nextDeadline) {
+  const now = ref(Date.now())
+  let timer
+
+  function stop() {
+    clearTimeout(timer)
+    timer = undefined
+  }
+
+  function update() {
+    stop()
+    const current = Date.now()
+    now.value = current
+    if (document.hidden) return
+    const midnight = new Date(current)
+    midnight.setHours(24, 0, 0, 0)
+    const candidate = nextDeadline?.(current)
+    const target = candidate > current ? Math.min(candidate, midnight.getTime()) : midnight.getTime()
+    timer = setTimeout(update, Math.max(0, target - current))
+  }
+
+  onBeforeUnmount(stop)
+  return { now, update, stop }
+}
 
 export function usePageActivity({ start, resume, suspend }) {
   let started = false

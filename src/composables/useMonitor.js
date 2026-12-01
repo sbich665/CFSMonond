@@ -1,6 +1,7 @@
 import { computed, inject, reactive, shallowReactive, shallowRef } from 'vue'
 import { createApi } from '../utils/api.js'
 import { adminUrl, normalizeThemeOptions } from '../utils/config.js'
+import { getStorage } from '../utils/http.js'
 import { fieldText, latestReportPatch } from '../utils/metrics.js'
 import { normalizeLanguage, readLanguagePreference, resolveLanguage, saveLanguagePreference } from '../utils/language.js'
 
@@ -18,7 +19,8 @@ export function createMonitor(runtime) {
   const ratePeaks = shallowRef({ download: null, upload: null })
   const themeOptions = shallowRef(normalizeThemeOptions())
   const overviewFilters = reactive({ server_group: null, region: null, order: 'default' })
-  const languagePreference = shallowRef(readLanguagePreference())
+  const storedLanguage = normalizeLanguage(readLanguagePreference())
+  const languagePreference = shallowRef(storedLanguage && storedLanguage !== 'auto' ? storedLanguage : '')
 
   function login(base) {
     if (startup.redirecting) return
@@ -61,10 +63,24 @@ export function createMonitor(runtime) {
 
   function setLanguage(value) {
     const code = normalizeLanguage(value)
-    if (!code || code === 'auto') return
+    if (!code) return
+    if (code === 'auto') {
+      languagePreference.value = ''
+      try {
+        getStorage()?.removeItem('language_preference')
+      } catch {
+        saveLanguagePreference('')
+      }
+      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('languageChanged', { detail: { lang: locale.value } }))
+      }
+      return
+    }
     languagePreference.value = code
     saveLanguagePreference(code)
-    window.dispatchEvent(new CustomEvent('languageChanged', { detail: { lang: code } }))
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+      window.dispatchEvent(new CustomEvent('languageChanged', { detail: { lang: code } }))
+    }
   }
 
   async function bootstrap() {
@@ -106,7 +122,10 @@ export function createMonitor(runtime) {
     return request
   }
 
-  return { runtime, sites, startup, connectionStates, timeoutReloads, showStartup, entries, serverGroups, serverRegions, overviewFilters, challenges, paused, ratePeaks, themeOptions, locale, setLanguage, bootstrap, login, list }
+  return {
+    runtime, sites, startup, connectionStates, timeoutReloads, showStartup, entries, serverGroups, serverRegions,
+    overviewFilters, challenges, paused, ratePeaks, themeOptions, languagePreference, locale, setLanguage, bootstrap, login, list
+  }
 }
 
 export function useMonitor() {

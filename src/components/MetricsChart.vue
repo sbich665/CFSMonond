@@ -14,7 +14,7 @@ const props = defineProps({
   integer: Boolean,
   rightInteger: Boolean
 })
-const { t } = useLabels()
+const { t, locale } = useLabels()
 const canvas = useTemplateRef('canvas')
 const plotInset = 2
 const plotWidth = ref(0)
@@ -42,8 +42,7 @@ let observer
 
 function valueLabel(value, unit = props.unit) {
   if (value === null) return t('timeout')
-  if (value === undefined) return '—'
-  return unit === 'B/s' ? bytes(value, '/s') : format(value, unit)
+  return unit === 'B/s' ? bytes(value, '/s', false, locale.value) : format(value, unit, locale.value)
 }
 
 function position(time) {

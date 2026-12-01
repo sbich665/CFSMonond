@@ -28,8 +28,10 @@ export function openLive({
   let handshakeTimer
   let stopped = false
   let attempts = 0
-  const minutes = Number(timeoutMinutes)
-  const lifetime = Number.isInteger(minutes) && minutes > 0 && minutes <= MAX_LIFETIME_MINUTES ? minutes * 60_000 : 0
+  const minutes = typeof timeoutMinutes === 'number' || (typeof timeoutMinutes === 'string' && timeoutMinutes.trim() !== '')
+    ? Number(timeoutMinutes)
+    : NaN
+  const lifetime = Number.isFinite(minutes) && minutes > 0 && minutes <= MAX_LIFETIME_MINUTES ? minutes * 60_000 : 0
   if (scope === 'all' && !ids.length) return () => {}
 
   function retry() {

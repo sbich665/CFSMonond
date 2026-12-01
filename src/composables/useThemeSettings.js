@@ -2,6 +2,12 @@ import { ref } from 'vue'
 import { normalizeThemeOptions } from '../utils/config.js'
 import { useMonitor } from './useMonitor.js'
 
+function isPlainObject(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const proto = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
 export function useThemeSettings() {
   const { sites, themeOptions } = useMonitor()
   const status = ref('')
@@ -53,6 +59,20 @@ export function useThemeSettings() {
     }, 350)
   }
 
+  async function replace(nextObject) {
+    if (!isPlainObject(nextObject)) {
+      throw new TypeError('Theme options must be a plain object')
+    }
+    if (sites[0]?.config?.authorization !== true) return false
+    clearTimeout(timer)
+    draft = normalizeThemeOptions(nextObject)
+    themeOptions.value = draft
+    revision += 1
+    due = true
+    await save()
+    return status.value === 'saved'
+  }
+
   function retry() {
     if (!draft || sites[0]?.config?.authorization !== true) return
     themeOptions.value = draft
@@ -60,5 +80,5 @@ export function useThemeSettings() {
     void save()
   }
 
-  return { status, update, retry }
+  return { status, update, replace, retry }
 }

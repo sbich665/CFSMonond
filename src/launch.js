@@ -1,3 +1,4 @@
+import { readRuntime, safeWallpaperUrl } from './utils/config.js'
 import { htmlLanguage, readLanguagePreference, resolveLanguage } from './utils/language.js'
 
 const screen = document.getElementById('aqua-startup')
@@ -25,6 +26,17 @@ screen.dataset.localized = ''
 document.getElementById('aqua-startup-hint').hidden = true
 retry.hidden = false
 retry.addEventListener('click', () => window.location.reload())
+
+try {
+  const runtime = readRuntime()
+  if (runtime.title && !document.title) document.title = runtime.title
+  const background = safeWallpaperUrl(runtime.background)
+  if (background) {
+    document.body.style.setProperty('--aqua-custom-wallpaper', 'url(' + JSON.stringify(background) + ')')
+  }
+} catch {
+  // Invalid runtime configuration is surfaced when mounting the application.
+}
 
 let returnView
 function setLoading(visible, connection) {

@@ -1,4 +1,4 @@
-import { epochMillis, number } from './metrics.js'
+import { number, sampleMetrics, sampleTimestamp } from './metrics.js'
 
 export const REALTIME_HOURS = 0.167
 
@@ -50,12 +50,9 @@ export function trendTimeGrid(times, width, labelWidth, hours) {
 export function reportRows(update, messageTimestamp) {
   if (!Array.isArray(update?.samples)) return []
   return update.samples.flatMap(sample => {
-    const data = sample?.data || sample?.payload || sample?.metrics
-    const timestamp = epochMillis(sample?.ts ?? sample?.timestamp ?? data?.sample_timestamp ??
-      data?.last_updated ?? data?.timestamp ?? update.ts ?? messageTimestamp)
-    return data && typeof data === 'object' && !Array.isArray(data) && timestamp !== null
-      ? [{ ...data, timestamp }]
-      : []
+    const data = sampleMetrics(sample)
+    const timestamp = data ? sampleTimestamp(sample, data, update.ts ?? messageTimestamp) : null
+    return timestamp !== null ? [{ ...data, timestamp }] : []
   })
 }
 
@@ -75,7 +72,9 @@ export function trendSeries(label, read, rows, current, { probe = false, axis, u
     const raw = read(row)
     // An explicit timeout is a gap. A disabled probe contributes no point.
     if (probe && raw === null) return null
-    return number(raw) ?? undefined
+    const reading = number(raw)
+    if (reading === null) return undefined
+    return probe && reading < 0 ? null : reading
   }
   return {
     label, axis, unit, current: value(current),

@@ -1,10 +1,69 @@
 <script setup>
+import { ref, watch } from 'vue'
 import { useMonitor } from '../composables/useMonitor.js'
 import { useLabels } from '../utils/i18n.js'
 
-defineProps({ settings: { type: Object, required: true } })
+const props = defineProps({ settings: { type: Object, required: true } })
 const { themeOptions } = useMonitor()
 const { t } = useLabels()
+
+const jsonText = ref('')
+const jsonError = ref('')
+const jsonDirty = ref(false)
+let lastSyncedJson = ''
+
+function syncFromOptions(options) {
+  const serialized = JSON.stringify(options ?? {}, null, 2)
+  if (!jsonDirty.value || serialized !== lastSyncedJson) {
+    jsonText.value = serialized
+    jsonError.value = ''
+    jsonDirty.value = false
+  }
+  lastSyncedJson = serialized
+}
+
+watch(themeOptions, syncFromOptions, { immediate: true, deep: true })
+
+function parseJsonObject() {
+  let parsed
+  try {
+    parsed = JSON.parse(jsonText.value)
+  } catch {
+    jsonError.value = t('invalidJson')
+    return null
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    jsonError.value = t('jsonMustBeObject')
+    return null
+  }
+  jsonError.value = ''
+  return parsed
+}
+
+function onInput(event) {
+  jsonText.value = event.target.value
+  jsonDirty.value = true
+  if (jsonError.value) jsonError.value = ''
+}
+
+function formatEditor() {
+  const parsed = parseJsonObject()
+  if (!parsed) return
+  jsonText.value = JSON.stringify(parsed, null, 2)
+}
+
+function resetEditor() {
+  jsonDirty.value = false
+  jsonError.value = ''
+  syncFromOptions(themeOptions.value)
+}
+
+async function applyEditor() {
+  const parsed = parseJsonObject()
+  if (!parsed) return
+  jsonDirty.value = false
+  await props.settings.replace(parsed)
+}
 </script>
 
 <template>
@@ -33,6 +92,27 @@ const { t } = useLabels()
         <span>{{ t('adminLink') }}</span>
       </label>
       <button v-if="settings.status.value === 'saveFailed'" class="aqua-button" type="button" @click="settings.retry">{{ t('retry') }}</button>
+    </div>
+    <div class="aqua-setting-json">
+      <div class="aqua-setting-json-bar">
+        <label for="aqua-theme-json">{{ t('themeOptionsJson') }}</label>
+        <div class="aqua-setting-json-actions">
+          <button class="aqua-button" type="button" @click="formatEditor">{{ t('formatJson') }}</button>
+          <button class="aqua-button" type="button" @click="resetEditor">{{ t('resetJson') }}</button>
+          <button class="aqua-button aqua-button-primary" type="button" @click="applyEditor">{{ t('applyJson') }}</button>
+        </div>
+      </div>
+      <textarea
+        id="aqua-theme-json"
+        class="aqua-json-editor"
+        rows="6"
+        spellcheck="false"
+        :value="jsonText"
+        :aria-invalid="Boolean(jsonError)"
+        :aria-describedby="jsonError ? 'aqua-theme-json-error' : undefined"
+        @input="onInput"
+      ></textarea>
+      <p v-if="jsonError" id="aqua-theme-json-error" class="aqua-setting-error" role="alert">{{ jsonError }}</p>
     </div>
   </section>
 </template>

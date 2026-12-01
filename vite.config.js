@@ -1,45 +1,73 @@
 import vue from '@vitejs/plugin-vue'
 import { defineConfig, loadEnv } from 'vite'
+import { apiOrigin, isAllowedProtocolUrl, safeWallpaperUrl } from './src/utils/config.js'
 
-function origins(value = '') {
-  return [...new Set(value.split(',').map(item => item.trim()).filter(Boolean).map(item => {
-    const url = new URL(item)
-    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password ||
-        url.pathname !== '/' || url.search || url.hash) {
-      throw new Error('Expected a comma-separated list of HTTP(S) origins')
-    }
-    return url.origin
-  }))]
+const WILDCARD_HOST = /^\*\.(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i
+
+function apiOrigins(value = '') {
+  return [...new Set(
+    value.split(',').map(item => item.trim()).filter(Boolean).map(apiOrigin)
+  )]
+}
+
+function cspSources(value = '', { allowWs = false } = {}) {
+  return [...new Set(
+    value.split(/[\s,]+/).map(item => item.trim()).filter(Boolean).map(item => {
+      const url = new URL(item)
+      const wildcard = url.hostname.includes('*')
+      if (!isAllowedProtocolUrl(url, allowWs) ||
+          (wildcard && !WILDCARD_HOST.test(url.hostname)) ||
+          url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
+        throw new Error(`Invalid CSP source: ${item}`)
+      }
+      return url.origin
+    })
+  )]
+}
+
+function directive(name, values) {
+  return [name, ...new Set(values)].join(' ')
 }
 
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), ''), ...process.env }
-  const api = origins(env.API_BASE)
-  const extraApi = origins(env.CSP_API)
-  const staticOrigins = origins(env.CSP_STATIC)
-  const title = env.TITLE?.trim()
-  const background = env.BACKGROUND_IMAGE?.trim()
-  if (background && !['http:', 'https:'].includes(new URL(background).protocol)) {
-    throw new Error('BACKGROUND_IMAGE must be an HTTP(S) URL')
+  const api = apiOrigins(env.API_BASE)
+  const extraApi = cspSources(env.CSP_API, { allowWs: true })
+  const staticSources = cspSources(env.CSP_STATIC)
+  const title = env.TITLE?.trim() || ''
+  const rawBackground = env.BACKGROUND_IMAGE?.trim() || ''
+  const background = rawBackground ? safeWallpaperUrl(rawBackground) : ''
+  if (rawBackground && !background) {
+    throw new Error('BACKGROUND_IMAGE must be a valid HTTPS URL (or HTTP on localhost) or relative path')
   }
+  const backgroundOrigins = background && /^[a-zA-Z][a-zA-Z\d+.-]*:/.test(background)
+    ? [new URL(background).origin]
+    : []
 
   const turnstile = 'https://challenges.cloudflare.com'
-  const connect = [...new Set([...api, ...extraApi])].flatMap(origin => [
-    origin,
-    origin.replace(/^http/, 'ws')
-  ])
-  const images = [...new Set([...api, ...staticOrigins, ...(background ? [new URL(background).origin] : [])])]
+  const apiHttpSources = [...api, ...extraApi].filter(origin => origin.startsWith('http://') || origin.startsWith('https://'))
+  const connectSources = [...new Set([
+    ...api.flatMap(origin => [origin, origin.replace(/^http/, 'ws')]),
+    ...extraApi.flatMap(origin => (
+      origin.startsWith('ws://') || origin.startsWith('wss://')
+        ? [origin]
+        : [origin, origin.replace(/^http/, 'ws')]
+    ))
+  ])]
+  const imageSources = [...new Set([...apiHttpSources, ...staticSources, ...backgroundOrigins])]
+
   const csp = [
     "default-src 'self'",
-    "script-src 'self' " + turnstile + ' ' + staticOrigins.join(' '),
-    "style-src 'self' 'unsafe-inline' " + staticOrigins.join(' '),
-    "img-src 'self' data: " + images.join(' '),
-    "font-src 'self' " + staticOrigins.join(' '),
-    "connect-src 'self' " + [turnstile, ...connect].join(' '),
-    'frame-src ' + turnstile,
+    directive('script-src', ["'self'", turnstile, ...staticSources]),
+    directive('style-src', ["'self'", "'unsafe-inline'", ...staticSources]),
+    directive('img-src', ["'self'", 'data:', ...imageSources]),
+    directive('font-src', ["'self'", ...staticSources]),
+    directive('media-src', ["'self'", ...staticSources]),
+    directive('connect-src', ["'self'", turnstile, ...connectSources]),
+    directive('frame-src', [turnstile]),
     "base-uri 'self'",
     "object-src 'none'"
-  ].map(value => value.trim()).join('; ')
+  ].join('; ')
 
   return {
     base: './',
@@ -50,14 +78,14 @@ export default defineConfig(({ mode }) => {
       {
         name: 'cfsm-runtime-meta',
         transformIndexHtml() {
-          const tags = [
-            { tag: 'meta', attrs: { name: 'cfsm-title', content: title || '' } },
-            { tag: 'meta', attrs: { name: 'cfsm-background', content: background || '' } }
-          ]
+          const tags = []
           if (mode === 'github-pages') {
-            tags.unshift({ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: csp }, injectTo: 'head-prepend' })
+            tags.push({ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: csp }, injectTo: 'head-prepend' })
           }
-          return [...tags, { tag: 'meta', attrs: { name: 'apiBase', content: api.join(',') } }]
+          if (title) tags.push({ tag: 'meta', attrs: { name: 'cfsm-title', content: title } })
+          if (background) tags.push({ tag: 'meta', attrs: { name: 'cfsm-background', content: background } })
+          if (api.length) tags.push({ tag: 'meta', attrs: { name: 'apiBase', content: api.join(',') } })
+          return tags
         }
       }
     ],

@@ -4,8 +4,11 @@ import { RouterLink } from 'vue-router'
 import ProbeMatrix from './ProbeMatrix.vue'
 import { useMonitor } from '../composables/useMonitor.js'
 import { useLabels } from '../utils/i18n.js'
-import { bootTrafficUsage, bytes, capacityLabel, capacityRows, epochMillis, expiryInfo, fieldText, format,
-  hasIpVersion, isOnline, number, percent, percentLabel, probeRows, probeWindows, reportTimestamp, shareByteUnits, timeLabel, uptimeDays } from '../utils/metrics.js'
+import {
+  bootTrafficUsage, bytes, capacityLabel, capacityRows, epochMillis, expiryInfo, expiryText as formatExpiryText,
+  fieldText, format, formatFee, hasIpVersion, isOnline, mergeSwitches, nonNegative, normalizeFlag, number,
+  percent, percentLabel, probeRows, probeWindows, reportTimestamp, shareByteUnits, timeLabel, uptimeDays
+} from '../utils/metrics.js'
 import { osIconUrl } from '../utils/osIcon.js'
 
 const props = defineProps({
@@ -19,7 +22,7 @@ const server = computed(() => props.row)
 const lastReport = computed(() => reportTimestamp(server.value))
 const online = computed(() => isOnline(server.value, props.now))
 const lastSeen = computed(() => online.value ? null : lastReport.value)
-const switches = computed(() => props.site.list?.sysConfig ?? {})
+const switches = computed(() => mergeSwitches(props.site, server.value))
 const showTraffic = computed(() => switches.value.show_tf !== false)
 const architecture = computed(() => fieldText(server.value.arch))
 const region = computed(() => fieldText(server.value.region))
@@ -35,7 +38,7 @@ const group = computed(() => fieldText(server.value.server_group))
 const tags = computed(() => fieldText(server.value.tags).split(',').map(tag => tag.trim()).filter(Boolean))
 const agent = computed(() => fieldText(server.value.agent_version))
 const ipVersions = computed(() => [4, 6].filter(version => hasIpVersion(server.value, version)))
-const loadAverage = computed(() => fieldText(server.value.load_avg))
+const loadAverage = computed(() => fieldText(server.value.load_avg) || fieldText(server.value.load))
 const kernelVersion = computed(() => fieldText(server.value.kernel_version))
 const osIcon = computed(() => osIconUrl(server.value.os, props.site.base))
 const failedOSIcon = ref('')
@@ -48,21 +51,21 @@ const metrics = computed(() => {
   const cores = number(data.cpu_cores)
   return [{
     key: 'cpu', label: 'CPU', percent: nonNegative(data.cpu, 100),
-    capacity: cores > 0 ? format(cores, ' ' + t('cores')) : ''
+    capacity: cores > 0 ? format(cores, ' ' + t('cores'), locale.value) : ''
   }, ...capacityRows(data).filter(([key]) => key !== 'swap' && (key !== 'traffic' || showTraffic.value)).map(
     ([key, used, total, multiplier]) => {
       const current = nonNegative(used)
-      const reading = key === 'traffic' ? trafficCapacity(current, total) : { capacity: capacityLabel(current, total, multiplier) }
+      const reading = key === 'traffic' ? trafficCapacity(current, total) : { capacity: capacityLabel(current, total, multiplier, locale.value) }
       const usage = percent(current, total)
       return { key, label: t(key), percent: key === 'traffic' || usage === null ? usage : Math.min(100, usage), ...reading }
     }
   )].filter(metric => metric.percent !== null || metric.capacity)
 })
 const connections = computed(() => [
-  [t('processes'), 'processes'], ['TCP', 'tcp_conn'], ['UDP', 'udp_conn']
+  [t('processes'), 'processes'], [t('tcp'), 'tcp_conn'], [t('udp'), 'udp_conn']
 ].flatMap(([label, key]) => {
   const value = nonNegative(server.value[key])
-  return value === null ? [] : [[label, format(value)]]
+  return value === null ? [] : [[label, format(value, '', locale.value)]]
 }))
 const boot = computed(() => {
   const value = server.value.boot_time
@@ -86,40 +89,24 @@ const directions = computed(() => {
 })
 const hasNetwork = computed(() => Boolean(connections.value.length || boot.value || directions.value.length))
 const probeHistory = computed(() => switches.value.show_three_net_details === true
-  ? probeWindows(server.value.ping, server.value.loss, switches.value.latency_window ?? props.site.config?.latency_window)
+  ? probeWindows(server.value.ping, server.value.loss, switches.value.latency_window)
   : null)
 const paths = computed(() => switches.value.show_three_net_details === true
-  ? probeRows(server.value, { ...props.site.config, ...switches.value }, t('timeout'), locale.value, false, probeHistory.value)
+  ? probeRows(server.value, switches.value, t('timeout'), locale.value, false, probeHistory.value)
     .slice(0, themeOptions.value.three_net_panel_count)
   : [])
 const expiry = computed(() => switches.value.show_expire !== false ? expiryInfo(server.value.expire_date, props.now) : null)
-const expiryText = computed(() => {
-  const days = expiry.value?.days
-  if (days === undefined) return ''
-  if (days === 0) return t('expiresToday')
-  return t(days > 0 ? 'daysLeft' : 'daysPast', { days: Math.abs(days) })
+const expiryText = computed(() => formatExpiryText(expiry.value, t))
+const fee = computed(() => formatFee(server.value, switches.value, t, billingUnit, locale.value))
+const renewal = computed(() => {
+  if (!expiry.value) return ''
+  const flag = normalizeFlag(server.value.auto_renewal)
+  return flag === null ? '' : t(flag ? 'renewOn' : 'renewOff')
 })
-const fee = computed(() => {
-  if (switches.value.show_price === false) return ''
-  const price = number(server.value.price)
-  if (price === 0 || price === -1) return t('free')
-  if (price === null || price < 0) return ''
-  const amount = [fieldText(server.value.currency), fieldText(server.value.price) || format(price)].filter(Boolean).join(' ')
-  const cycle = fieldText(server.value.billing_cycle)
-  return cycle ? amount + ' / ' + billingUnit(cycle) : amount
-})
-const renewal = computed(() => expiry.value && ['0', '1'].includes(server.value.auto_renewal)
-  ? t(server.value.auto_renewal === '1' ? 'renewOn' : 'renewOff')
-  : '')
-
-function nonNegative(value, maximum = Infinity) {
-  const reading = number(value)
-  return reading !== null && reading >= 0 ? Math.min(reading, maximum) : null
-}
 
 function transferValue(value, suffix = '') {
   const reading = nonNegative(value)
-  return reading === null ? null : bytes(reading, suffix)
+  return reading === null ? null : bytes(reading, suffix, false, locale.value)
 }
 
 function trafficCapacity(current, limit) {
@@ -128,10 +115,10 @@ function trafficCapacity(current, limit) {
   const period = t(resetDay === 1 ? 'monthTraffic' : resetDay === 0 ? 'meteredTraffic' : 'billingPeriod')
   const reset = Number.isInteger(resetDay) && resetDay >= 1 && resetDay <= 31 ? t('cycleReset', { day: resetDay }) : ''
   const readings = [
-    [t('bootTraffic'), bootUsed === null ? '' : bytes(bootUsed)],
-    [reset ? period + ' · ' + reset : period, current === null ? '' : bytes(current)]
+    [t('bootTraffic'), bootUsed === null ? '' : bytes(bootUsed, '', false, locale.value)],
+    [reset ? period + ' · ' + reset : period, current === null ? '' : bytes(current, '', false, locale.value)]
   ].filter(([, value]) => value)
-  const limitValue = limit === null ? '∞' : bytes(limit)
+  const limitValue = limit === null ? '∞' : bytes(limit, '', false, locale.value)
   const displayed = shareByteUnits([...readings.map(([, value]) => value), limitValue])
   const capacity = [displayed.slice(0, -1).join(' · '), displayed.at(-1)].filter(Boolean).join(' / ')
   const capacityTitle = [readings.map(([label, value]) => label + ' ' + value).join(' · '),
@@ -214,7 +201,7 @@ function progress(value) {
         <div v-for="metric of metrics" :key="metric.key" class="aqua-measure" :data-metric="metric.key">
           <span :title="metric.label">{{ metric.label }}</span>
           <span v-if="metric.percent !== null" class="aqua-track" aria-hidden="true"><i :style="{ width: progress(metric.percent) }"></i></span>
-          <b v-if="metric.percent !== null" class="aqua-measure-value">{{ percentLabel(metric.percent) }}</b>
+          <b v-if="metric.percent !== null" class="aqua-measure-value">{{ percentLabel(metric.percent, locale) }}</b>
           <span v-if="metric.capacity || (metric.key === 'cpu' && uptime)" class="aqua-measure-capacity aqua-truncate"
             :class="{ 'aqua-cpu-capacity': metric.key === 'cpu' }"
             :title="metric.capacityTitle || metric.capacity"

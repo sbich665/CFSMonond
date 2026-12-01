@@ -18,13 +18,13 @@ pnpm build
 
 | 变量 | 用途 |
 | ---- | ---- |
-| `API_BASE` | Worker origin，多站以逗号分隔 |
+| `API_BASE` | Worker origin，多站以逗号分隔；仅允许 `https://`（本地调试允许 `http://localhost`、`127.0.0.1`、`[::1]`） |
 | `TITLE` | 静态站点的标题回退值 |
-| `BACKGROUND_IMAGE` | 静态站点背景图的 HTTPS URL |
-| `CSP_API` | 额外 API origin，以逗号分隔 |
-| `CSP_STATIC` | 静态资源 origin，以逗号分隔 |
+| `BACKGROUND_IMAGE` | 静态站点背景图 URL（支持 `https://`、本地 `http://localhost` / `127.0.0.1` / `[::1]` 或相对路径） |
+| `CSP_API` | 额外 API / WebSocket 白名单，支持逗号或空白分隔（支持精确 origin 或通配子域如 `https://*.example.com`），同时覆盖 `connect-src`（含 `http(s)` 与 `ws(s)`）与 `img-src` |
+| `CSP_STATIC` | 静态资源白名单，支持逗号或空白分隔（支持精确 origin 或通配子域），覆盖 `script-src`（不含 `'unsafe-inline'`）、`style-src`、`img-src`、`font-src` 与 `media-src` |
 
-跨域部署时，在每个 Worker 上配置 `CORS_ALLOWED_ORIGINS`，值为逗号分隔的纯 origin。私有站跨域访问使用主题所在 origin 的 `localStorage.jwt_token`。登录入口由 Worker 的内置管理页提供。启用 Turnstile 时，主题部署域也需要纳入该小组件的域名配置。
+仅当 `API_BASE`、`TITLE`、`BACKGROUND_IMAGE` 非空时，`vite build` 才会向 `index.html` 注入对应 `<meta>` 标签；仅 `pnpm build:github-page`（`github-pages` 模式）会注入 `<meta http-equiv="Content-Security-Policy">`。跨域部署时，在每个 Worker 上配置 `CORS_ALLOWED_ORIGINS`，值为逗号分隔的纯 origin。私有站跨域访问使用主题所在 origin 的 `localStorage.jwt_token`。登录入口由 Worker 的内置管理页提供。启用 Turnstile 时，主题部署域也需要纳入该小组件的域名配置。
 
 ## 在 CF-Server-Monitor 中使用
 
@@ -52,7 +52,7 @@ https://github.com/sbich665/CFSMonond/tree/dist
 
 ## 发布到 GitHub Pages
 
-`main` 或 `master` 推送和手动触发都会构建，并把产物追加提交到 `dist`。生成提交沿用触发该次构建的源码提交说明。Actions 需要 `contents: write`。在仓库的 Settings → Pages 中选择 Deploy from a branch，托管源使用 `dist` 的根目录。
+`main` 或 `master` 推送和手动触发都会构建，并把产物追加提交到 `dist`（不使用强制推送，并保留 `dist` 分支根目录中已存在的 `CNAME` 自定义域名文件）。生成提交沿用触发该次构建的源码提交说明。Actions 需要 `contents: write`。在仓库的 Settings → Pages 中选择 Deploy from a branch，托管源使用 `dist` 的根目录。
 
 使用 GitHub 的内置 `GITHUB_TOKEN` 可以追加 `dist` 分支。要让工作流推送自动触发分支托管的 Pages 构建，请为工作流配置具有该仓库 Contents 写权限的 `PAGES_PUSH_TOKEN`。各运行时配置由仓库 Secrets 注入。[GitHub Pages 发布源说明](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site#troubleshooting-publishing-from-a-branch)
 

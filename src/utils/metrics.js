@@ -44,12 +44,22 @@ const MiB = 1024 ** 2
 const GiB = 1024 ** 3
 const DAY = 86_400_000
 const byteUnits = ['B', 'KiB', 'MiB', 'GiB', 'TiB']
-const formatNumber = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
-const compactNumber = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 3, useGrouping: false })
+const numberFormatters = new Map()
 const formatTime = new Intl.DateTimeFormat('sv-SE', {
   year: 'numeric', month: '2-digit', day: '2-digit',
   hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
 })
+
+function numberFormatter(kind, locale, options) {
+  const tag = locale || 'en'
+  const key = kind + ':' + tag
+  let formatter = numberFormatters.get(key)
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(tag, options)
+    numberFormatters.set(key, formatter)
+  }
+  return formatter
+}
 
 export function epochMillis(value) {
   if (value === null || value === undefined || value === '') return null
@@ -81,25 +91,45 @@ export function number(value) {
   return Number.isFinite(parsed) ? parsed : null
 }
 
+export function nonNegative(value, maximum = Infinity) {
+  const reading = number(value)
+  return reading !== null && reading >= 0 ? Math.min(reading, maximum) : null
+}
+
+export function normalizeFlag(value) {
+  if (value === true || value === 1) return true
+  if (value === false || value === 0) return false
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (trimmed === '1') return true
+    if (trimmed === '0') return false
+  }
+  return null
+}
+
 export function fieldText(value) {
   return typeof value === 'string' ? value.trim() : ''
 }
 
-export function format(value, suffix = '') {
+export function format(value, suffix = '', locale) {
   return value === null || value === undefined || value === ''
     ? '—'
-    : (typeof value === 'number' ? formatNumber.format(value) : value) + suffix
+    : (typeof value === 'number'
+      ? numberFormatter('default', locale, { maximumFractionDigits: 2 }).format(value)
+      : value) + suffix
 }
 
 function byteUnitIndex(size) {
   return size >= 1024 ? Math.min(byteUnits.length - 1, Math.floor(Math.log(size) / Math.log(1024))) : 0
 }
 
-export function bytes(value, suffix = '', compact = false) {
+export function bytes(value, suffix = '', compact = false, locale) {
   const count = number(value)
   if (count === null) return '—'
   const index = byteUnitIndex(Math.abs(count))
-  const formatter = compact ? compactNumber : formatNumber
+  const formatter = compact
+    ? numberFormatter('compact', locale, { maximumSignificantDigits: 3, useGrouping: false })
+    : numberFormatter('default', locale, { maximumFractionDigits: 2 })
   return formatter.format(count / 1024 ** index) + ' ' + byteUnits[index] + suffix
 }
 
@@ -123,12 +153,20 @@ export function trafficBreakdown({ download, upload }) {
 }
 
 export function hasIpVersion(server, version) {
-  return String(server['ip_v' + version] ?? '').trim() === '1'
+  return normalizeFlag(server?.['ip_v' + version]) === true
 }
 
 function addReportedBytes(total, value) {
-  const count = number(value)
-  return count !== null && count >= 0 ? (total ?? 0) + count : total
+  const count = nonNegative(value)
+  return count !== null ? (total ?? 0) + count : total
+}
+
+function plainObject(value) {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value))
+}
+
+export function mergeSwitches(site, server) {
+  return { ...site?.config, ...server?.sysConfig, ...site?.list?.sysConfig }
 }
 
 export function overviewStats(entries, now) {
@@ -162,12 +200,58 @@ export function overviewStats(entries, now) {
   return stats
 }
 
+export function sitesOverviewStats(sites, now = Date.now()) {
+  const summary = {
+    total: 0, online: 0, offline: 0, ipv4Only: 0, ipv6Only: 0, dualStack: 0,
+    download: null, upload: null,
+    bootTraffic: { download: null, upload: null }, periodTraffic: { download: null, upload: null }
+  }
+  for (const site of sites) {
+    const siteEntries = (site.list?.servers ?? []).map(row => ({ site, row }))
+    const entry = overviewStats(siteEntries, now)
+    const apiStats = plainObject(site.list?.stats) ? site.list.stats : null
+    const siteTotal = apiStats ? (nonNegative(apiStats.total) ?? entry.total) : entry.total
+    const siteOnline = apiStats ? (nonNegative(apiStats.online) ?? entry.online) : entry.online
+    const siteOffline = apiStats
+      ? (nonNegative(apiStats.offline) ?? Math.max(0, siteTotal - siteOnline))
+      : Math.max(0, siteTotal - siteOnline)
+
+    summary.total += siteTotal
+    summary.online += siteOnline
+    summary.offline += siteOffline
+    summary.ipv4Only += entry.ipv4Only
+    summary.ipv6Only += entry.ipv6Only
+    summary.dualStack += entry.dualStack
+
+    const fallbackDown = apiStats ? nonNegative(apiStats.globalSpeedIn) : null
+    const fallbackUp = apiStats ? nonNegative(apiStats.globalSpeedOut) : null
+    const siteDown = entry.online > 0 && entry.download !== null
+      ? entry.download
+      : (apiStats && (siteOnline > 0 || entry.total === 0) && fallbackDown !== null ? fallbackDown : entry.download)
+    const siteUp = entry.online > 0 && entry.upload !== null
+      ? entry.upload
+      : (apiStats && (siteOnline > 0 || entry.total === 0) && fallbackUp !== null ? fallbackUp : entry.upload)
+    summary.download = addReportedBytes(summary.download, siteDown)
+    summary.upload = addReportedBytes(summary.upload, siteUp)
+
+    if (site.list?.sysConfig?.show_tf !== false) {
+      const bootDown = entry.bootTraffic.download ?? (apiStats ? nonNegative(apiStats.globalNetRx) : null)
+      const bootUp = entry.bootTraffic.upload ?? (apiStats ? nonNegative(apiStats.globalNetTx) : null)
+      summary.bootTraffic.download = addReportedBytes(summary.bootTraffic.download, bootDown)
+      summary.bootTraffic.upload = addReportedBytes(summary.bootTraffic.upload, bootUp)
+      summary.periodTraffic.download = addReportedBytes(summary.periodTraffic.download, entry.periodTraffic.download)
+      summary.periodTraffic.upload = addReportedBytes(summary.periodTraffic.upload, entry.periodTraffic.upload)
+    }
+  }
+  return summary
+}
+
 export function percent(used, total) {
   return used !== null && total > 0 ? 100 * used / total : null
 }
 
-export function percentLabel(value) {
-  return value === null ? '—' : format(Math.round(value * 10) / 10, '%')
+export function percentLabel(value, locale) {
+  return value === null ? '—' : format(Math.round(value * 10) / 10, '%', locale)
 }
 
 export function quotaBytes(value) {
@@ -176,11 +260,11 @@ export function quotaBytes(value) {
 }
 
 function trafficUsage(received, transmitted, mode) {
-  const rx = number(received)
-  const tx = number(transmitted)
-  if (mode === 'dl') return rx !== null && rx >= 0 ? rx : null
-  if (mode === 'ul') return tx !== null && tx >= 0 ? tx : null
-  if (rx === null || tx === null || rx < 0 || tx < 0) return null
+  const rx = nonNegative(received)
+  const tx = nonNegative(transmitted)
+  if (mode === 'dl') return rx
+  if (mode === 'ul') return tx
+  if (rx === null || tx === null) return null
   return mode === 'max' ? Math.max(rx, tx) : rx + tx
 }
 
@@ -205,25 +289,25 @@ export function capacityRows(server) {
   })
 }
 
-export function capacityLabel(used, total, multiplier) {
-  const capacity = total > 0 ? bytes(total * multiplier) : ''
+export function capacityLabel(used, total, multiplier, locale) {
+  const capacity = total > 0 ? bytes(total * multiplier, '', false, locale) : ''
   if (used === null) return capacity
-  const current = bytes(used * multiplier)
+  const current = bytes(used * multiplier, '', false, locale)
   if (!capacity) return current
   return shareByteUnits([current, capacity]).join(' / ')
 }
 
-const probeNumber = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-
-export function formatProbeValue(value, unit) {
-  return Number.isInteger(value) ? format(value, unit) : probeNumber.format(value) + unit
+export function formatProbeValue(value, unit, locale) {
+  return Number.isInteger(value)
+    ? format(value, unit, locale)
+    : numberFormatter('probe', locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value) + unit
 }
 
-function probeReading(value, unit, timeout, precise) {
+function probeReading(value, unit, timeout, precise, locale) {
   if (value === null) return timeout
   const reading = number(value)
   if (reading === null) return ''
-  return precise ? formatProbeValue(reading, unit) : format(reading, unit)
+  return precise ? formatProbeValue(reading, unit, locale) : format(reading, unit, locale)
 }
 
 function timedProbeSamples(samples) {
@@ -288,11 +372,13 @@ export function probeRows(server, config, timeout, locale, includeTargets = fals
     const windowDelay = history?.delay.latest ?? null
     const lossAverage = history?.loss.average ?? null
     const latestDelay = windowDelay ?? ping
-    // The native skin shows timeout for a delay whose integer part is zero.
-    const delayValue = !includeTargets && number(latestDelay) !== null && Number(latestDelay) < 1 ? null : latestDelay
-    const lossValue = lossAverage ?? loss
-    const delay = probeReading(delayValue, ' ms', timeout, !includeTargets)
-    const lossRate = probeReading(lossValue, '%', timeout, !includeTargets)
+    const parsedDelay = number(latestDelay)
+    const delayValue = parsedDelay !== null && parsedDelay < 0 ? null : latestDelay
+    const lossCandidate = lossAverage ?? loss
+    const parsedLoss = number(lossCandidate)
+    const lossValue = parsedLoss !== null && parsedLoss < 0 ? null : lossCandidate
+    const delay = probeReading(delayValue, ' ms', timeout, !includeTargets, locale)
+    const lossRate = probeReading(lossValue, '%', timeout, !includeTargets, locale)
     const address = server[target]
     if (!delay && !lossRate && !(includeTargets && address)) return []
     return [{
@@ -314,6 +400,23 @@ export function expiryInfo(value, now = Date.now()) {
   return { date, days: Math.round((expiry.getTime() - localDay) / DAY) }
 }
 
+export function expiryText(expiry, t) {
+  const days = expiry?.days
+  if (days === undefined || days === null) return ''
+  if (days === 0) return t('expiresToday')
+  return t(days > 0 ? 'daysLeft' : 'daysPast', { days: Math.abs(days) })
+}
+
+export function formatFee(server, switches, t, billingUnit, locale) {
+  if (switches?.show_price === false || !server) return ''
+  const price = number(server.price)
+  if (price === 0 || price === -1) return t('free')
+  if (price === null || price < 0) return ''
+  const amount = [fieldText(server.currency), fieldText(server.price) || format(price, '', locale)].filter(Boolean).join(' ')
+  const cycle = fieldText(server.billing_cycle)
+  return cycle ? amount + ' / ' + billingUnit(cycle) : amount
+}
+
 function overviewSortValue({ row, site }, order, now) {
   const switches = site.list?.sysConfig
   switch (order) {
@@ -324,8 +427,7 @@ function overviewSortValue({ row, site }, order, now) {
     case 'upload':
     case 'download': {
       if (!isOnline(row, now)) return null
-      const speed = number(order === 'upload' ? row.net_out_speed : row.net_in_speed)
-      return speed !== null && speed >= 0 ? speed : null
+      return nonNegative(order === 'upload' ? row.net_out_speed : row.net_in_speed)
     }
     case 'expiry':
       return switches?.show_expire === false ? null : expiryInfo(row.expire_date, now)?.days ?? null
@@ -372,24 +474,34 @@ export function gpuDevices(value) {
     if (!device || typeof device !== 'object' || Array.isArray(device)) return []
     const id = typeof device.id === 'number' && Number.isFinite(device.id) ? String(device.id) : fieldText(device.id)
     const name = fieldText(device.name)
-    const readings = Object.fromEntries(['info', 'mem_used', 'mem_total', 'sm_clock', 'power'].map(key => {
-      const reading = number(device[key])
-      return [key, reading !== null && reading >= 0 ? reading : null]
-    }))
+    const readings = Object.fromEntries(['info', 'mem_used', 'mem_total', 'sm_clock', 'power'].map(key => [
+      key, nonNegative(device[key])
+    ]))
     if (!name && Object.values(readings).every(reading => reading === null)) return []
     return [{ ...readings, id, key: id || 'index:' + index, label: name || (id ? 'GPU ' + id : 'GPU') }]
   })
+}
+
+export function sampleMetrics(sample) {
+  const data = sample?.data || sample?.payload || sample?.metrics
+  return plainObject(data) ? data : null
+}
+
+export function sampleTimestamp(sample, data, fallbackTimestamp) {
+  return epochMillis(
+    sample?.ts ?? sample?.timestamp ?? data?.sample_timestamp ??
+    data?.last_updated ?? data?.timestamp ?? fallbackTimestamp
+  )
 }
 
 export function latestReportPatch(row, update, messageTimestamp) {
   if (!Array.isArray(update?.samples)) return null
   const knownTimestamp = epochMillis(row.sample_timestamp ?? row.timestamp) ?? epochMillis(row.last_updated) ?? 0
   const ordered = update.samples.map(sample => {
-    const data = sample?.data || sample?.payload || sample?.metrics
-    const timestamp = sample?.ts ?? sample?.timestamp ?? data?.sample_timestamp ?? data?.last_updated ??
-      data?.timestamp ?? update.ts ?? messageTimestamp
-    return { time: epochMillis(timestamp), data }
-  }).filter(({ time, data }) => time !== null && time >= knownTimestamp && data && typeof data === 'object')
+    const data = sampleMetrics(sample)
+    const time = data ? sampleTimestamp(sample, data, update.ts ?? messageTimestamp) : null
+    return { time, data }
+  }).filter(({ time, data }) => time !== null && time >= knownTimestamp && data)
     .sort((left, right) => left.time - right.time)
 
   if (!ordered.length) return null

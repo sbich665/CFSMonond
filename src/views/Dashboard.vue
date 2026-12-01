@@ -5,7 +5,7 @@ import LiveTimeoutDialog from '../components/LiveTimeoutDialog.vue'
 import OverviewSummary from '../components/OverviewSummary.vue'
 import ServerCard from '../components/ServerCard.vue'
 import { useMonitor, canRead } from '../composables/useMonitor.js'
-import { ReportClockKey, createBatchBuffer, useConnections, usePageActivity } from '../composables/usePageActivity.js'
+import { ReportClockKey, createBatchBuffer, useClock, useConnections, usePageActivity } from '../composables/usePageActivity.js'
 import { adminUrl } from '../utils/config.js'
 import { useLabels } from '../utils/i18n.js'
 import { subscribedIds, ID_LIMIT } from '../utils/live.js'
@@ -22,12 +22,17 @@ const sortOptions = [
   ['default', 'defaultOrder'], ['trafficUsed', 'sortTrafficUsed'], ['trafficPercent', 'sortTrafficPercent'],
   ['upload', 'sortUpload'], ['download', 'sortDownload'], ['expiry', 'sortExpiry']
 ]
-const now = ref(Date.now())
+const { now, update: updateClock, stop: stopClock } = useClock(current =>
+  entries.value.reduce((earliest, { row }) => {
+    const last = reportTimestamp(row)
+    const expiry = last === null ? 0 : last + OFFLINE_AFTER_MS
+    return expiry > current ? Math.min(earliest, expiry) : earliest
+  }, Infinity)
+)
 const reportClock = ref(now.value)
 provide(ReportClockKey, reportClock)
 const { states, timeoutSite, prepare, connect, disconnect, showSnapshot, refreshTimedOut, stayDisconnected } = useConnections()
 let alive = true
-let clock
 let reportTimer
 
 const filtered = computed(() => {
@@ -67,19 +72,6 @@ watch([serverGroups, serverRegions], ([groups, regions]) => {
   if (overviewFilters.region !== null && !regions.includes(overviewFilters.region)) overviewFilters.region = null
 })
 
-function updateClock() {
-  clearTimeout(clock)
-  if (document.hidden) return
-  now.value = Date.now()
-  const midnight = new Date(now.value)
-  midnight.setHours(24, 0, 0, 0)
-  const next = entries.value.reduce((earliest, { row }) => {
-    const last = reportTimestamp(row)
-    const expiry = last === null ? 0 : last + OFFLINE_AFTER_MS
-    return expiry > now.value ? Math.min(earliest, expiry) : earliest
-  }, midnight.getTime())
-  clock = setTimeout(updateClock, next - now.value)
-}
 watch(entries, updateClock)
 
 const batch = createBatchBuffer(items => {
@@ -144,7 +136,7 @@ async function activate(refresh = false) {
 }
 
 function suspend() {
-  clearTimeout(clock)
+  stopClock()
   clearInterval(reportTimer)
   batch.clear()
   disconnect()

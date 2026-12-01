@@ -7,12 +7,16 @@ import LiveStatus from '../components/LiveStatus.vue'
 import LiveTimeoutDialog from '../components/LiveTimeoutDialog.vue'
 import MetricsChart from '../components/MetricsChart.vue'
 import { useMonitor, canRead } from '../composables/useMonitor.js'
-import { useConnections, usePageActivity } from '../composables/usePageActivity.js'
+import { useConnections, useClock, usePageActivity } from '../composables/usePageActivity.js'
 import { HOURS } from '../utils/api.js'
 import { adminUrl } from '../utils/config.js'
 import { REALTIME_HOURS, mergeReadings, reportRows, trendSeries } from '../utils/detailTrends.js'
 import { useLabels } from '../utils/i18n.js'
-import { OFFLINE_AFTER_MS, PROBES, bytes, epochMillis, format, gpuDevices, isOnline, latestReportPatch, number, percent, probeName, quotaBytes, reportTimestamp, timeLabel } from '../utils/metrics.js'
+import {
+  OFFLINE_AFTER_MS, PROBES, bytes, epochMillis, format, gpuDevices, isOnline, latestReportPatch,
+  mergeSwitches, normalizeFlag, number, percent, probeName, quotaBytes, reportTimestamp,
+  sampleMetrics, sampleTimestamp, timeLabel
+} from '../utils/metrics.js'
 import '../detail.css'
 
 const props = defineProps({ shared: Boolean, visible: Boolean })
@@ -32,8 +36,7 @@ const server = shallowRef(null)
 const serverTitle = computed(() => server.value?.name || overviewRow.value?.name || id)
 const history = shallowRef([])
 const liveRows = shallowRef([])
-const now = ref(Date.now())
-const currentError = ref(site ? '' : t('loadError'))
+const currentError = ref(site ? '' : 'loadError')
 const historyError = ref('')
 const fetchingHistory = ref(false)
 const range = ref(REALTIME_HOURS)
@@ -42,9 +45,17 @@ const chartPointLimit = 500
 const { states, timeoutSite, prepare, connect, disconnect, showSnapshot, refreshTimedOut, stayDisconnected } = useConnections()
 const socketState = computed(() => states.get(site?.index))
 const live = computed(() => ['live', 'limited'].includes(socketState.value))
+const { now, update: updateClock, stop: stopClock } = useClock(current => {
+  const last = reportTimestamp(server.value)
+  const offlineAt = last === null ? 0 : last + OFFLINE_AFTER_MS
+  const boot = epochMillis(server.value?.boot_time)
+  const uptimeMinute = boot !== null && current >= boot && live.value
+    ? current + 60_000 - (current - boot) % 60_000 : Infinity
+  return offlineAt > current ? Math.min(offlineAt, uptimeMinute) : Infinity
+})
 const canUseRange = computed(() => HOURS.filter(hours => hours <= 24 || site?.config?.authorization === true))
 const online = computed(() => server.value ? isOnline(server.value, now.value) : false)
-const switches = computed(() => ({ ...site?.config, ...server.value?.sysConfig, ...site?.list?.sysConfig }))
+const switches = computed(() => mergeSwitches(site, server.value))
 const points = computed(() => {
   const livePoints = realtime.value ? liveRows.value : []
   const start = livePoints.length ? livePoints.at(-1).timestamp - REALTIME_HOURS * 3_600_000 : -Infinity
@@ -58,7 +69,6 @@ const gap = computed(() => {
 const pendingReports = []
 let currentRequest
 let historyRequest
-let offlineTimer
 let liveTimer
 let booted = false
 let closed = false
@@ -82,20 +92,6 @@ function clockLabel(hours) {
   return hours >= 24 ? t('days', { days: hours / 24 }) : t('hours', { hours })
 }
 
-function updateClock() {
-  clearTimeout(offlineTimer)
-  now.value = Date.now()
-  if (document.hidden) return
-  const last = reportTimestamp(server.value)
-  const midnight = new Date(now.value)
-  midnight.setHours(24, 0, 0, 0)
-  const offlineAt = last === null ? 0 : last + OFFLINE_AFTER_MS
-  const boot = epochMillis(server.value?.boot_time)
-  const uptimeMinute = boot !== null && now.value >= boot && live.value
-    ? now.value + 60_000 - (now.value - boot) % 60_000 : Infinity
-  const next = offlineAt > now.value ? Math.min(offlineAt, uptimeMinute, midnight.getTime()) : midnight.getTime()
-  offlineTimer = setTimeout(updateClock, next - now.value)
-}
 watch(live, updateClock)
 
 function flushReports() {
@@ -210,7 +206,7 @@ async function loadHistory(hours) {
 
 function activate() {
   if (!site?.config) {
-    currentError.value = site?.configError?.message || t('loadError')
+    currentError.value = site?.configError?.message || 'loadError'
     if (!startup.ready) startup.error = site?.configError || new Error(currentError.value)
     return
   }
@@ -227,7 +223,7 @@ function activate() {
 }
 
 function suspend() {
-  clearTimeout(offlineTimer)
+  stopClock()
   clearTimeout(liveTimer)
   liveTimer = undefined
   pendingReports.length = 0
@@ -253,7 +249,6 @@ const groups = {
 }
 const handled = new Set([
   ...Object.values(groups).flat(), 'disk', 'gpu_info', 'latestReportUpdates', 'sysConfig',
-  'note', 'bandwidth', 'auto_update',
   ...PROBES.flatMap(([id, target]) => ['ping_' + id, 'loss_' + id, target])
 ])
 const capacities = new Set(['ram_total', 'ram_used', 'swap_total', 'swap_used', 'disk_total', 'disk_used'])
@@ -261,22 +256,32 @@ const traffic = new Set(['net_rx', 'net_tx', 'net_rx_monthly', 'net_tx_monthly',
 
 function fieldValue(key, value) {
   if (value === undefined || value === null) return '—'
-  if (capacities.has(key)) return format(value, ' MB')
-  if (traffic.has(key)) return bytes(value)
-  if (['net_in_speed', 'net_out_speed', 'read_bps', 'write_bps'].includes(key)) return bytes(value, '/s')
-  if (['cpu', 'util', 'traffic_alert_percent'].includes(key)) return format(value, '%')
-  if (key === 'await_ms') return format(value, ' ms')
-  if (key === 'traffic_limit') return bytes(quotaBytes(value))
+  if (capacities.has(key)) return format(value, ' MB', locale.value)
+  if (traffic.has(key)) return bytes(value, '', false, locale.value)
+  if (['net_in_speed', 'net_out_speed', 'read_bps', 'write_bps'].includes(key)) return bytes(value, '/s', false, locale.value)
+  if (['read_iops', 'write_iops'].includes(key)) return format(value, ' ops/s', locale.value)
+  if (['cpu', 'util', 'traffic_alert_percent'].includes(key)) return format(value, '%', locale.value)
+  if (key === 'await_ms') return format(value, ' ms', locale.value)
+  if (key === 'traffic_limit') return bytes(quotaBytes(value), '', false, locale.value)
   if (key === 'price' && [0, -1].includes(number(value))) return t('free')
   if (['boot_time', 'last_updated', 'timestamp'].includes(key)) return timeLabel(value)
-  if (key === 'arch') return format(value)
-  if (key === 'is_hidden') return t(value === '1' ? 'hidden' : 'shown')
-  if (['ip_v4', 'ip_v6'].includes(key)) return t(value === '1' ? 'reachable' : 'unreachable')
-  if (['auto_renewal', 'offline_notify_disabled'].includes(key)) return t(value === '1' ? 'enabled' : 'disabled')
+  if (key === 'arch') return format(value, '', locale.value)
+  if (key === 'is_hidden') {
+    const flag = normalizeFlag(value)
+    return flag === null ? '—' : t(flag ? 'hidden' : 'shown')
+  }
+  if (['ip_v4', 'ip_v6'].includes(key)) {
+    const flag = normalizeFlag(value)
+    return flag === null ? '—' : t(flag ? 'reachable' : 'unreachable')
+  }
+  if (['auto_renewal', 'offline_notify_disabled'].includes(key)) {
+    const flag = normalizeFlag(value)
+    return flag === null ? '—' : t(flag ? 'enabled' : 'disabled')
+  }
   if (key === 'billing_cycle' || key === 'traffic_calc_type') return t(value === 'total' ? 'combined' : value)
-  if (['collect_interval', 'report_interval', 'wss_report_interval'].includes(key)) return format(value, ' s')
+  if (['collect_interval', 'report_interval', 'wss_report_interval'].includes(key)) return format(value, ' s', locale.value)
   if (typeof value === 'object') return JSON.stringify(value)
-  return format(value)
+  return format(value, '', locale.value)
 }
 
 const fieldSets = computed(() => {
@@ -292,7 +297,7 @@ const fieldSets = computed(() => {
   ])
   const result = Object.entries(groups).map(([name, keys]) => [name, keys
     .filter(key => !hiddenFields.has(key) && Object.hasOwn(data, key))
-    .map(key => [key, t(key === 'arch' ? 'architecture' : key === 'ip_v4' ? 'IPv4' : key === 'ip_v6' ? 'IPv6' : key), fieldValue(key, data[key])])])
+    .map(key => [key, t(key === 'arch' ? 'architecture' : key === 'ip_v4' ? 'ipv4Only' : key === 'ip_v6' ? 'ipv6Only' : key), fieldValue(key, data[key])])])
   if (data.sysConfig) result.find(([name]) => name === 'probe')[1].push(
     ...Object.entries(data.sysConfig).map(([key, value]) => ['sysConfig.' + key, t(key), fieldValue(key, value)])
   )
@@ -334,7 +339,7 @@ const charts = computed(() => {
     { key: 'io', title: t('io'), unit: 'B/s', optional: true, series: ioLines },
     { key: 'delay', title: t('delay'), unit: ' ms', series: probeLines('ping_') },
     { key: 'loss', title: t('loss'), unit: '%', max: 100, series: probeLines('loss_') },
-    { key: 'connection', title: t('connectionCount'), integer: true, series: [field('TCP', 'tcp_conn'), field('UDP', 'udp_conn')] },
+    { key: 'connection', title: t('connectionCount'), integer: true, series: [field('tcp', 'tcp_conn'), field('udp', 'udp_conn')] },
     { key: 'load', title: t('load_avg'), optional: true, series: [1, 5, 15].map((minutes, index) =>
       line(t('minutes', { minutes }), row => String(row.load_avg ?? row.load ?? '').trim().split(/[\s,]+/)[index])) },
     { key: 'gpu', title: 'GPU', unit: '%', max: 100, optional: true, series: [...gpuNames].map(([key, label]) =>
@@ -353,8 +358,8 @@ const charts = computed(() => {
     </header>
     <div class="aqua-detail-scroll">
       <slot />
-      <LiveStatus v-if="!shared || visible" :state="socketState" @resume="subscribe(true)" />
-      <p v-if="currentError" class="aqua-state" role="alert">{{ t('loadError') }} · {{ t(currentError) }}</p>
+      <LiveStatus v-if="!shared || visible" :state="socketState" :source="sites.length > 1 && site ? site.base : ''" @resume="subscribe(true)" />
+      <p v-if="currentError" class="aqua-state" role="alert">{{ currentError === 'loadError' ? t('loadError') : t('loadError') + ' · ' + t(currentError) }}</p>
       <p v-else-if="!server" class="aqua-state" role="status">{{ t('loading') }}</p>
       <p v-if="site?.config && !canRead(site)" class="aqua-state">
         {{ t('loginRequired') }} <a v-if="themeOptions.show_admin_link" :href="adminUrl(site.base)">{{ t('admin') }}</a>
@@ -394,13 +399,13 @@ const charts = computed(() => {
                 <dl class="aqua-fields">
                   <div><dt :title="t('id')">{{ t('id') }}</dt><dd :title="report.serverId">{{ report.serverId }}</dd></div>
                   <div><dt :title="t('reportTs')">{{ t('reportTs') }}</dt><dd :title="timeLabel(report.reportTs)">{{ timeLabel(report.reportTs) }}</dd></div>
-                  <div><dt :title="t('reportAge')">{{ t('reportAge') }}</dt><dd :title="format(report.reportAgeMs, ' ms')">{{ format(report.reportAgeMs, ' ms') }}</dd></div>
+                  <div><dt :title="t('reportAge')">{{ t('reportAge') }}</dt><dd :title="format(report.reportAgeMs, ' ms', locale)">{{ format(report.reportAgeMs, ' ms', locale) }}</dd></div>
                 </dl>
                 <div v-if="Array.isArray(report.samples) && report.samples.length" class="aqua-sample-grid">
                   <div v-for="(sample, position) of report.samples" :key="position" class="aqua-sample aqua-panel">
-                    <h3 :title="timeLabel(sample.ts)">{{ timeLabel(sample.ts) }}</h3>
+                    <h3 :title="timeLabel(sampleTimestamp(sample, sampleMetrics(sample), report.reportTs))">{{ timeLabel(sampleTimestamp(sample, sampleMetrics(sample), report.reportTs)) }}</h3>
                     <dl class="aqua-fields">
-                      <div v-for="(value, key) in sample.data || sample.payload || sample.metrics || {}" :key="key">
+                      <div v-for="(value, key) in sampleMetrics(sample) ?? {}" :key="key">
                         <dt :title="t(key)">{{ t(key) }}</dt><dd :title="fieldValue(key, value)">{{ fieldValue(key, value) }}</dd>
                       </div>
                     </dl>
@@ -413,7 +418,8 @@ const charts = computed(() => {
       </template>
     </div>
   </dialog>
-  <LiveTimeoutDialog v-if="!shared && socketState === 'paused'" :minutes="Number(site.config.frontend_ws_timeout_minutes)"
+  <LiveTimeoutDialog v-if="!shared && timeoutSite && timeoutSite.index === site?.index" :minutes="Number(site.config.frontend_ws_timeout_minutes)"
+    :source="sites.length > 1 && site ? site.base : ''"
     @resume="resumeTimedOut" @stay-disconnected="stayDisconnected(site)"
   />
 </template>

@@ -9,6 +9,7 @@ import TurnstileGate from './components/TurnstileGate.vue'
 import { useMonitor } from './composables/useMonitor.js'
 import { useThemeSettings } from './composables/useThemeSettings.js'
 import { adminUrl } from './utils/config.js'
+import { applyCustomWallpaper, applyFavicon, firstNonEmpty, injectFooterHtml, injectHeadHtml } from './utils/customInject.js'
 import { useLabels } from './utils/i18n.js'
 import { ID_LIMIT, subscribedIds } from './utils/live.js'
 
@@ -22,6 +23,8 @@ const configured = ref(false)
 const settingsOpen = ref(false)
 const media = window.matchMedia('(prefers-color-scheme: dark)')
 const systemDark = ref(media.matches)
+const mobileMedia = window.matchMedia('(max-width: 640px)')
+const mobileView = ref(mobileMedia.matches)
 const primary = computed(() => sites[0])
 const siteName = computed(() => primary.value.config?.site_title || runtime.title || new URL(primary.value.base).hostname)
 const authorized = computed(() => primary.value.config?.authorization === true)
@@ -59,6 +62,21 @@ function changeSystem({ matches }) {
   systemDark.value = matches
 }
 
+function changeMobile({ matches }) {
+  mobileView.value = matches
+}
+
+watchEffect(() => {
+  applyCustomWallpaper(primary.value.config, runtime, mobileView.value, primary.value.base)
+})
+
+watch(() => primary.value.config, config => {
+  if (!config) return
+  applyFavicon(config.favicon, primary.value.base)
+  injectHeadHtml(config.custom_head)
+  injectFooterHtml(firstNonEmpty(config.custom_script, config.custom_scripts, config.custom_footer))
+}, { immediate: true })
+
 watchEffect(() => {
   document.title = siteName.value
   emit('startup-language', locale.value)
@@ -80,20 +98,14 @@ watchEffect(() => {
 
 onMounted(async () => {
   media.addEventListener('change', changeSystem)
-  if (runtime.background) {
-    try {
-      const background = new URL(runtime.background, window.location.href)
-      if (['http:', 'https:'].includes(background.protocol)) {
-        document.body.style.setProperty('--aqua-custom-wallpaper', 'url(' + JSON.stringify(background.href) + ')')
-      }
-    } catch {
-      // Invalid build configuration is rejected by Vite before publishing.
-    }
-  }
+  mobileMedia.addEventListener('change', changeMobile)
   await Promise.all([bootstrap(), router.isReady()])
   configured.value = true
 })
-onUnmounted(() => media.removeEventListener('change', changeSystem))
+onUnmounted(() => {
+  media.removeEventListener('change', changeSystem)
+  mobileMedia.removeEventListener('change', changeMobile)
+})
 </script>
 
 <template>
@@ -103,7 +115,7 @@ onUnmounted(() => media.removeEventListener('change', changeSystem))
         <SiteMenu :admin-href="themeOptions.show_admin_link ? adminUrl(primary.base) : undefined" />
         <span class="aqua-brand-title" :title="siteName">{{ siteName }}</span>
       </div>
-      <LanguageSelect v-if="route.name === 'dashboard'" />
+      <LanguageSelect />
       <button
         v-if="authorized" class="aqua-button" type="button"
         :aria-expanded="settingsOpen" aria-controls="aqua-settings" :title="t('settings')"

@@ -3,13 +3,13 @@ import { computed, shallowRef, watch } from 'vue'
 import ReportAge from './ReportAge.vue'
 import { useMonitor } from '../composables/useMonitor.js'
 import { useLabels } from '../utils/i18n.js'
-import { bytes, format, overviewStats, reportTimestamp, timeLabel, trafficBreakdown } from '../utils/metrics.js'
+import { bytes, format, reportTimestamp, sitesOverviewStats, timeLabel, trafficBreakdown } from '../utils/metrics.js'
 
 const props = defineProps({ now: { type: Number, required: true } })
-const { entries, ratePeaks, themeOptions } = useMonitor()
-const { t } = useLabels()
+const { entries, ratePeaks, sites, themeOptions } = useMonitor()
+const { t, locale } = useLabels()
 const tooltip = shallowRef(null)
-const stats = computed(() => overviewStats(entries.value, props.now))
+const stats = computed(() => sitesOverviewStats(sites, props.now))
 const lastReport = computed(() => entries.value.reduce((latest, { row }) => {
   const timestamp = reportTimestamp(row)
   return timestamp !== null && (latest === null || timestamp > latest) ? timestamp : latest
@@ -31,7 +31,7 @@ const directions = computed(() => themeOptions.value.speed_order === 'download-f
 const directionLabels = { upload: 'up', download: 'down', total: 'summaryTotal' }
 
 function rate(value) {
-  return value === null ? null : { value: bytes(value, '/s', true), title: bytes(value, '/s') }
+  return value === null ? null : { value: bytes(value, '/s', true, locale.value), title: bytes(value, '/s', false, locale.value) }
 }
 
 function trafficValues(traffic) {
@@ -40,8 +40,8 @@ function trafficValues(traffic) {
   for (const direction of ['total', 'upload', 'download']) {
     const raw = direction === 'total' ? (breakdown ? traffic.upload + traffic.download : null) : traffic[direction]
     values[direction] = raw === null ? null : {
-      value: breakdown ? format(breakdown[direction], ' ' + breakdown.unit) : bytes(raw),
-      title: format(raw, ' B')
+      value: breakdown ? format(breakdown[direction], ' ' + breakdown.unit, locale.value) : bytes(raw, '', false, locale.value),
+      title: format(raw, ' B', locale.value)
     }
   }
   return values
@@ -58,10 +58,13 @@ function readingPair(first, second, labels) {
 }
 
 const onlineReadings = computed(() => {
-  const { total, online, ipv4Only, ipv6Only, dualStack } = stats.value
+  const { total, online, offline, ipv4Only, ipv6Only, dualStack } = stats.value
   return [
-    ['onlineOfTotal', format(online) + ' / ' + format(total)], ['offline', format(total - online)],
-    ['ipv4Only', format(ipv4Only)], ['ipv6Only', format(ipv6Only)], ['dualStack', format(dualStack)]
+    ['onlineOfTotal', format(online, '', locale.value) + ' / ' + format(total, '', locale.value)],
+    ['offline', format(offline, '', locale.value)],
+    ['ipv4Only', format(ipv4Only, '', locale.value)],
+    ['ipv6Only', format(ipv6Only, '', locale.value)],
+    ['dualStack', format(dualStack, '', locale.value)]
   ]
 })
 const onlineTitle = computed(() => onlineReadings.value.map(([key, value]) => t(key) + ' ' + value).join(' · '))

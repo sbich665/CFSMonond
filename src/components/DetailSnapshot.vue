@@ -1,16 +1,19 @@
 <script setup>
 import { computed } from 'vue'
 import { useLabels } from '../utils/i18n.js'
-import { bytes, capacityLabel, epochMillis, expiryInfo, fieldText, format, gpuDevices, number, percent, percentLabel, reportTimestamp, timeLabel } from '../utils/metrics.js'
+import {
+  bytes, capacityLabel, epochMillis, expiryInfo, expiryText as formatExpiryText, fieldText, format, formatFee,
+  gpuDevices, normalizeFlag, number, percent, percentLabel, reportTimestamp, timeLabel
+} from '../utils/metrics.js'
 
 const props = defineProps({
   server: { type: Object, required: true }, now: { type: Number, required: true },
   online: Boolean, live: Boolean, switches: { type: Object, required: true }
 })
-const { t, billingUnit } = useLabels()
+const { t, locale, billingUnit } = useLabels()
 const cpu = computed(() => {
   const cores = number(props.server.cpu_cores)
-  return [cores > 0 ? format(cores, ' ' + t('cores')) : '', fieldText(props.server.cpu_info)].filter(Boolean).join(' · ')
+  return [cores > 0 ? format(cores, ' ' + t('cores'), locale.value) : '', fieldText(props.server.cpu_info)].filter(Boolean).join(' · ')
 })
 const identity = computed(() => [
   ['architecture', props.server.arch], ['CPU', cpu.value],
@@ -22,24 +25,24 @@ const capacities = computed(() => [
   const used = number(props.server[key + '_used'])
   const total = number(props.server[key + '_total'])
   if (label === 'swap' && !(total > 0)) return []
-  return [{ label, capacity: capacityLabel(used, total, 1024 ** 2) || '—', usage: percent(used, total) }]
+  return [{ label, capacity: capacityLabel(used, total, 1024 ** 2, locale.value) || '—', usage: percent(used, total) }]
 }))
 const boot = computed(() => epochMillis(props.server.boot_time))
 const graphics = computed(() => gpuDevices(props.server.gpu_info).map(gpu => ({
   ...gpu,
   readings: [
     ['gpuId', gpu.id],
-    ['gpuUsage', gpu.info === null ? '' : format(gpu.info, '%')],
-    ['gpuMemory', capacityLabel(gpu.mem_used, gpu.mem_total, 1024 ** 2)],
-    ['gpuClock', gpu.sm_clock === null ? '' : format(gpu.sm_clock, ' MHz')],
-    ['gpuPower', gpu.power === null ? '' : format(gpu.power, ' W')]
+    ['gpuUsage', gpu.info === null ? '' : format(gpu.info, '%', locale.value)],
+    ['gpuMemory', capacityLabel(gpu.mem_used, gpu.mem_total, 1024 ** 2, locale.value)],
+    ['gpuClock', gpu.sm_clock === null ? '' : format(gpu.sm_clock, ' MHz', locale.value)],
+    ['gpuPower', gpu.power === null ? '' : format(gpu.power, ' W', locale.value)]
   ].filter(([, reading]) => reading)
 })))
 const gpuNames = computed(() => graphics.value.map(gpu => gpu.label).join(' / '))
 const lastReport = computed(() => reportTimestamp(props.server))
 const bootLabel = computed(() => timeLabel(boot.value))
 const lastReportLabel = computed(() => timeLabel(lastReport.value))
-const loadAverage = computed(() => props.server.load_avg || props.server.load || '—')
+const loadAverage = computed(() => fieldText(props.server.load_avg) || fieldText(props.server.load) || '—')
 const uptime = computed(() => {
   const stop = props.online && props.live ? props.now : lastReport.value
   if (boot.value === null || stop === null || stop < boot.value) return '—'
@@ -57,28 +60,14 @@ const transfer = computed(() => [
   ...(props.switches.show_tf === false ? [] : [
     ['bootTraffic', 'net_tx', 'net_rx', ''], ['periodTraffic', 'net_tx_monthly', 'net_rx_monthly', '']
   ])
-].map(([label, up, down, unit]) => [label, bytes(props.server[up], unit), bytes(props.server[down], unit)]))
-const fee = computed(() => {
-  if (props.switches.show_price === false) return ''
-  const { price, currency, billing_cycle: cycle } = props.server
-  const amount = number(price)
-  if (amount === 0 || amount === -1) return t('free')
-  if (amount === null || amount < 0) return ''
-  const priceLabel = [currency, String(price).trim()].filter(Boolean).join(' ')
-  return cycle ? `${priceLabel} / ${billingUnit(cycle)}` : priceLabel
-})
+].map(([label, up, down, unit]) => [label, bytes(props.server[up], unit, false, locale.value), bytes(props.server[down], unit, false, locale.value)]))
+const fee = computed(() => formatFee(props.server, props.switches, t, billingUnit, locale.value))
 const expiry = computed(() => props.switches.show_expire === false ? null : expiryInfo(props.server.expire_date, props.now))
-const expiryText = computed(() => {
-  const days = expiry.value?.days
-  if (days === undefined) return ''
-  return days === 0 ? t('expiresToday') : t(days > 0 ? 'daysLeft' : 'daysPast', { days: Math.abs(days) })
-})
+const expiryText = computed(() => formatExpiryText(expiry.value, t))
 const autoRenewal = computed(() => {
   if (props.switches.show_expire === false) return ''
-  const flag = props.server.auto_renewal
-  if (flag === true || flag === 1 || flag === '1') return t('enabled')
-  if (flag === false || flag === 0 || flag === '0') return t('disabled')
-  return ''
+  const flag = normalizeFlag(props.server.auto_renewal)
+  return flag === null ? '' : t(flag ? 'enabled' : 'disabled')
 })
 </script>
 
@@ -115,7 +104,7 @@ const autoRenewal = computed(() => {
         <div v-for="{ label, capacity, usage } of capacities" :key="label">
           <dt :title="t(label)">{{ t(label) }}</dt><dd :title="capacity">{{ capacity }}</dd>
           <dd v-if="usage !== null" class="aqua-detail-gauge">
-            <progress :value="usage" max="100" :aria-label="t(label)"></progress><span>{{ percentLabel(usage) }}</span>
+            <progress :value="usage" max="100" :aria-label="t(label)"></progress><span>{{ percentLabel(usage, locale) }}</span>
           </dd>
         </div>
         <div><dt :title="t('load_avg')">{{ t('load_avg') }}</dt><dd :title="loadAverage">{{ loadAverage }}</dd></div>

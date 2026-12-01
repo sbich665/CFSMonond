@@ -9,8 +9,9 @@ import { mergeReadings, reportRows, trendSeries, trendTicks, trendTimeGrid, tren
 import { LANGUAGES, normalizeLanguage, resolveLanguage } from '../src/utils/language.js'
 import { openLive, socketUrl, subscribedIds } from '../src/utils/live.js'
 import {
-  bootTrafficUsage, capacityLabel, capacityRows, expiryInfo, gpuDevices, isOnline, latestReportPatch, overviewStats, probeRows, probeWindows,
-  shareByteUnits, sortOverviewEntries, trafficBreakdown, uptimeDays
+  bootTrafficUsage, capacityLabel, capacityRows, expiryInfo, expiryText, format, formatFee, gpuDevices,
+  isOnline, latestReportPatch, mergeSwitches, nonNegative, normalizeFlag, overviewStats, probeRows, probeWindows,
+  sampleMetrics, sampleTimestamp, shareByteUnits, sitesOverviewStats, sortOverviewEntries, trafficBreakdown, uptimeDays
 } from '../src/utils/metrics.js'
 import { osIconUrl } from '../src/utils/osIcon.js'
 
@@ -71,15 +72,18 @@ test('detail trends retain each reported sample and merge it with stored history
     { ts: instant, data: { ping_ct: 0, cpu: 11 } },
     { ts: instant + 1000, metrics: { cpu: 42, ping_ct: false } },
     { ts: instant + 2000, payload: { ping_ct: null } },
+    { ts: instant + 2500, data: { ping_ct: -1 } },
     { timestamp: instant + 3000, data: { cpu: 38 } },
     { ts: 'invalid', data: { cpu: 95 } }
   ] })
   const merged = mergeReadings([{ timestamp: instant, loss_ct: 2, cpu: 9 }], rows, instant, instant + 3000)
   const latency = trendSeries('Telecom', row => row.ping_ct, merged, { ping_ct: 0 }, { probe: true })
+  const negativeCurrent = trendSeries('Telecom', row => row.ping_ct, merged, { ping_ct: -1 }, { probe: true })
   const cpu = trendSeries('CPU', row => row.cpu, merged, { cpu: 38 })
   assert.equal(merged[0].loss_ct, 2)
-  assert.deepEqual(latency.points, [[instant, 0], [instant + 2000, null]])
+  assert.deepEqual(latency.points, [[instant, 0], [instant + 2000, null], [instant + 2500, null]])
   assert.equal(latency.current, 0)
+  assert.equal(negativeCurrent.current, null)
   assert.deepEqual(cpu.points.map(([, value]) => value), [11, 42, 38])
   assert.deepEqual(trendTicks([cpu], 100), [100, 75, 50, 25, 0])
   assert.ok(trendTicks([cpu], null, true)[0] >= 42)
@@ -259,6 +263,45 @@ test('overview counts online stacks separately and sums reported rates and visib
   assert.equal(overviewStats(entries, instant + 300_000).download, 0)
 })
 
+test('sitesOverviewStats prefers server stats for node counts and falls back to global rates and traffic when needed', () => {
+  const singleWithStats = [{
+    list: {
+      sysConfig: { show_tf: true },
+      stats: { total: 10, online: 7, offline: 3, globalSpeedIn: 900, globalSpeedOut: 400, globalNetRx: 5000, globalNetTx: 2500 },
+      servers: [
+        { last_updated: instant, ip_v4: '1', ip_v6: '1', net_in_speed: 256, net_out_speed: 64, net_rx: 1200, net_tx: 300, net_rx_monthly: 50, net_tx_monthly: 10 }
+      ]
+    }
+  }]
+  assert.deepEqual(sitesOverviewStats(singleWithStats, instant), {
+    total: 10, online: 7, offline: 3, ipv4Only: 0, ipv6Only: 0, dualStack: 1,
+    download: 256, upload: 64, bootTraffic: { download: 1200, upload: 300 }, periodTraffic: { download: 50, upload: 10 }
+  })
+
+  const fallbackCountsAndGlobals = [
+    {
+      list: {
+        sysConfig: { show_tf: true },
+        stats: { total: 5, online: 4, globalSpeedIn: 800, globalSpeedOut: 200, globalNetRx: 4000, globalNetTx: 1000 },
+        servers: []
+      }
+    },
+    {
+      list: {
+        sysConfig: { show_tf: false },
+        servers: [
+          { last_updated: instant, ip_v4: '1', net_in_speed: 100, net_out_speed: 50, net_rx: 9999, net_tx: 9999 },
+          { last_updated: instant - 300_000, ip_v6: '1' }
+        ]
+      }
+    }
+  ]
+  assert.deepEqual(sitesOverviewStats(fallbackCountsAndGlobals, instant), {
+    total: 7, online: 5, offline: 2, ipv4Only: 1, ipv6Only: 0, dualStack: 0,
+    download: 900, upload: 250, bootTraffic: { download: 4000, upload: 1000 }, periodTraffic: { download: null, upload: null }
+  })
+})
+
 test('overview traffic rows retain measured usage without a configured quota', () => {
   const usage = { net_rx_monthly: 2048, net_tx_monthly: '512' }
   for (const [type, used] of [['total', 2560], ['dl', 2048], ['ul', 512], ['max', 2048]]) {
@@ -331,16 +374,20 @@ test('overview probe windows keep real timestamps, gaps and zero readings', () =
     { ts: latest, ct: 20.025, cu: false, bd: 0, node_1: 101 }
   ], { hours: 2, points: 20 })
   const rows = probeRows({ ping_ct: 8, loss_ct: 0, ping_cu: 30, ping_cm: 0, loss_cm: 0,
-    ping_bd: 12, loss_node_1: false }, {}, 'Timeout', 'en', false, windows)
-  assert.deepEqual(rows.map(row => row.id), ['ct', 'cm', 'bd'])
-  const [ct, cm, bd] = rows
+    ping_bd: 12, loss_node_1: false, ping_node_2: 0.45, loss_node_2: 0,
+    ping_node_3: -1, loss_node_3: 0, ping_node_4: null, loss_node_4: -1 }, {}, 'Timeout', 'en', false, windows)
+  assert.deepEqual(rows.map(row => row.id), ['ct', 'cm', 'bd', 'node_2', 'node_3', 'node_4'])
+  const [ct, cm, bd, node2, node3, node4] = rows
   assert.equal(ct.delay, '60.13 ms')
   assert.equal(ct.lossRate, '40.01%')
   assert.equal(ct.delayFromWindow, true)
   assert.deepEqual(ct.trend.delay.points, [{ time: instant, value: 0 }, { time: later, value: null }, { time: latest, value: 60.125 }, { time: latest + 1, value: null }])
   assert.equal(ct.trend.bucketCount, 20)
-  assert.deepEqual([cm.delay, cm.lossRate, cm.trend], ['Timeout', '0%', null])
+  assert.deepEqual([cm.delay, cm.delayTimeout, cm.lossRate, cm.trend], ['0 ms', false, '0%', null])
   assert.deepEqual([bd.delayFromWindow, bd.lossAveraged, bd.delay, bd.lossRate], [false, true, '12 ms', '0%'])
+  assert.deepEqual([node2.delay, node2.delayTimeout, node2.lossRate], ['0.45 ms', false, '0%'])
+  assert.deepEqual([node3.delay, node3.delayTimeout, node3.lossRate], ['Timeout', true, '0%'])
+  assert.deepEqual([node4.delay, node4.delayTimeout, node4.lossRate, node4.lossTimeout], ['Timeout', true, 'Timeout', true])
   assert.equal(probeWindows([], [], {}), null)
   assert.equal(probeRows({ ping_cu: false, loss_cu: false }, {}, 'Timeout', 'en', false, windows).length, 2)
   assert.equal(probeRows({ ping_ct: 8, loss_ct: 0 }, {}, 'Timeout', 'en')[0].trend, null)
@@ -453,6 +500,65 @@ test('WS timeout pauses explicitly and reconnect delay doubles on unexpected clo
   t.mock.timers.tick(1)
   assert.equal(connections.length, 4)
   retry()
+
+  const fractional = openLive({ ...common, timeoutMinutes: 0.5 })
+  connections.at(-1).dispatchEvent(new Event('open'))
+  t.mock.timers.tick(29_999)
+  assert.equal(prompted, 1)
+  t.mock.timers.tick(1)
+  assert.equal(prompted, 2)
+  assert.equal(connections.at(-1).closed, true)
+  fractional()
+
+  for (const invalid of ['', null, NaN, -1, true, 1441]) {
+    const unlimited = openLive({ ...common, timeoutMinutes: invalid })
+    connections.at(-1).dispatchEvent(new Event('open'))
+    t.mock.timers.tick(120_000)
+    assert.equal(prompted, 2)
+    assert.equal(connections.at(-1).closed, undefined)
+    unlimited()
+  }
+})
+
+test('shared formatting, flag, switch, and sample extraction helpers behave consistently', () => {
+  assert.equal(nonNegative(-1), null)
+  assert.equal(nonNegative('0'), 0)
+  assert.equal(nonNegative(120, 100), 100)
+
+  assert.equal(normalizeFlag('1'), true)
+  assert.equal(normalizeFlag(1), true)
+  assert.equal(normalizeFlag(true), true)
+  assert.equal(normalizeFlag('0'), false)
+  assert.equal(normalizeFlag(0), false)
+  assert.equal(normalizeFlag(false), false)
+  assert.equal(normalizeFlag(''), null)
+  assert.equal(normalizeFlag(null), null)
+
+  assert.deepEqual(
+    mergeSwitches({ config: { a: 1, b: 1 }, list: { sysConfig: { b: 3 } } }, { sysConfig: { b: 2, c: 2 } }),
+    { a: 1, b: 3, c: 2 }
+  )
+
+  const translate = (key, values = {}) => key + (values.days !== undefined ? ':' + values.days : '')
+  assert.equal(expiryText({ days: 0 }, translate), 'expiresToday')
+  assert.equal(expiryText({ days: 5 }, translate), 'daysLeft:5')
+  assert.equal(expiryText({ days: -2 }, translate), 'daysPast:2')
+  assert.equal(expiryText(null, translate), '')
+
+  const cycle = value => value
+  assert.equal(formatFee({ price: 0 }, {}, translate, cycle), 'free')
+  assert.equal(formatFee({ price: -1 }, {}, translate, cycle), 'free')
+  assert.equal(formatFee({ price: 12.5, currency: ' $ ', billing_cycle: ' month ' }, {}, translate, cycle, 'en'), '$ 12.5 / month')
+  assert.equal(formatFee({ price: 12.5 }, { show_price: false }, translate, cycle), '')
+
+  assert.equal(format(12.5, '', 'en'), '12.5')
+  assert.equal(format(12.5, '', 'fr'), '12,5')
+
+  assert.equal(sampleMetrics({ payload: [] }), null)
+  const payload = { cpu: 10, sample_timestamp: instant }
+  assert.deepEqual(sampleMetrics({ payload }), payload)
+  assert.equal(sampleTimestamp({ ts: instant + 500 }, payload, instant), instant + 500)
+  assert.equal(sampleTimestamp({}, payload, instant + 100), instant)
 })
 
 test('only startup and a confirmed timeout refresh cover the page while connecting', async t => {
