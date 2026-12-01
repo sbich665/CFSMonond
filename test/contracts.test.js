@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { createApp } from 'vue'
+import * as vueRuntime from 'vue'
+import { createApp, createSSRApp } from 'vue'
+import { compileTemplate } from 'vue/compiler-sfc'
+import { renderToString } from 'vue/server-renderer'
 import { createMonitor, MonitorKey } from '../src/composables/useMonitor.js'
 import { useConnections } from '../src/composables/usePageActivity.js'
 import { createApi } from '../src/utils/api.js'
@@ -687,4 +691,59 @@ test('WS backoff caps at 30 seconds and ten retries even after short-lived hands
   cancelPending()
   t.mock.timers.tick(30_000)
   assert.equal(connections.length, 12)
+})
+
+test('ServerCard transfer bar renders traffic before speed without dangling separators and uses centered fit-content CSS', async () => {
+  const sfc = readFileSync(new URL('../src/components/ServerCard.vue', import.meta.url), 'utf8')
+  const match = sfc.match(/<dl v-if="directions\.length" class="aqua-transfer">[\s\S]*?<\/dl>/)
+  assert.ok(match, 'Expected dl.aqua-transfer markup in ServerCard.vue')
+  const { code } = compileTemplate({
+    source: match[0], filename: 'ServerCard.vue', id: 'transfer-bar',
+    compilerOptions: { mode: 'function' }
+  })
+  const render = new Function('Vue', code)(vueRuntime)
+
+  const renderTransfer = async directions => {
+    const app = createSSRApp({
+      components: {
+        DirectionIcon: {
+          props: ['direction', 'active'],
+          template: '<i class="dir-icon" :data-dir="direction" :data-active="String(active)"></i>'
+        }
+      },
+      data: () => ({ directions }),
+      methods: { t: key => `t:${key}` },
+      render
+    })
+    return renderToString(app)
+  }
+
+  const bothHtml = await renderTransfer([
+    { key: 'up', active: true, total: '12.5 GiB', speed: '3.2 MiB/s' },
+    { key: 'down', active: false, total: '0 B', speed: '0 B/s' }
+  ])
+  assert.match(bothHtml, /t:transfer[\s\S]*12\.5 GiB[\s\S]*aqua-transfer-separator[\s\S]*·[\s\S]*t:speed[\s\S]*3\.2 MiB\/s/)
+  assert.match(bothHtml, /title="12\.5 GiB"/)
+  assert.match(bothHtml, /title="3\.2 MiB\/s"/)
+  assert.match(bothHtml, /data-dir="up" data-active="true"/)
+  assert.match(bothHtml, /data-dir="down" data-active="false"/)
+  assert.equal((bothHtml.match(/aqua-transfer-separator/g) ?? []).length, 2)
+
+  const totalOnlyHtml = await renderTransfer([{ key: 'up', active: false, total: '12.5 GiB', speed: null }])
+  assert.match(totalOnlyHtml, /12\.5 GiB/)
+  assert.equal(totalOnlyHtml.includes('aqua-transfer-separator'), false)
+  assert.equal(totalOnlyHtml.includes('·'), false)
+
+  const speedOnlyHtml = await renderTransfer([{ key: 'down', active: true, total: null, speed: '512 KiB/s' }])
+  assert.match(speedOnlyHtml, /512 KiB\/s/)
+  assert.equal(speedOnlyHtml.includes('aqua-transfer-separator'), false)
+  assert.equal(speedOnlyHtml.includes('·'), false)
+
+  const css = readFileSync(new URL('../src/theme.css', import.meta.url), 'utf8')
+  assert.match(css, /font-variant-numeric:\s*tabular-nums/)
+  assert.match(css, /\.aqua-transfer\s*\{[^}]*container:\s*aqua-transfer\s*\/\s*inline-size/)
+  assert.match(css, /\.aqua-transfer-direction\s*\{[^}]*justify-self:\s*center;[^}]*inline-size:\s*fit-content;[^}]*max-inline-size:\s*100%;/)
+  assert.equal(css.includes('inline-size: min(100%, 29ch)'), false)
+  assert.match(css, /@container\s*\(inline-size\s*<\s*30em\)\s*\{[\s\S]*?\.aqua-transfer\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/)
+  assert.match(css, /@container\s+aqua-transfer\s*\(inline-size\s*<\s*26em\)\s*\{[\s\S]*?\.aqua-transfer-direction\s*\{\s*grid-column:\s*1\s*\/\s*-1;/)
 })

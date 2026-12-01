@@ -186,13 +186,14 @@ function progress(value) {
           <div v-for="direction of directions" :key="direction.key" class="aqua-transfer-direction" :data-direction="direction.key">
             <dt><DirectionIcon :direction="direction.key" :active="direction.active" /><span class="aqua-sr-only">{{ t(direction.key) }}</span></dt>
             <dd class="aqua-transfer-readings">
-              <span v-if="direction.speed">
-                <span class="aqua-sr-only">{{ t('speed') }}</span>
-                <b class="aqua-truncate" :title="direction.speed">{{ direction.speed }}</b>
-              </span>
               <span v-if="direction.total" class="aqua-transfer-total">
-                <span class="aqua-sr-only">{{ t('transfer') }}</span>
+                <span class="aqua-sr-only">{{ t('transfer') }} </span>
                 <b class="aqua-truncate" :title="direction.total">{{ direction.total }}</b>
+              </span>
+              <span v-if="direction.total && direction.speed" class="aqua-transfer-separator" aria-hidden="true">·</span>
+              <span v-if="direction.speed" class="aqua-transfer-speed">
+                <span class="aqua-sr-only">{{ t('speed') }} </span>
+                <b class="aqua-truncate" :title="direction.speed">{{ direction.speed }}</b>
               </span>
             </dd>
           </div>
