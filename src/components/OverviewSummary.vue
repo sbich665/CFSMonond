@@ -1,5 +1,6 @@
 <script setup>
 import { computed, shallowRef, watch } from 'vue'
+import trafficSummaryIcon from '../assets/traffic-summary.png'
 import DirectionIcon from './DirectionIcon.vue'
 import ReportAge from './ReportAge.vue'
 import { useMonitor } from '../composables/useMonitor.js'
@@ -41,7 +42,7 @@ function trafficValues(traffic) {
     const raw = direction === 'total' ? (breakdown ? traffic.upload + traffic.download : null) : traffic[direction]
     values[direction] = raw === null ? null : {
       value: breakdown ? format(breakdown[direction], ' ' + breakdown.unit, locale.value) : bytes(raw, '', false, locale.value),
-      title: format(raw, ' B', locale.value)
+      title: bytes(raw, '', false, locale.value)
     }
   }
   return values
@@ -123,10 +124,14 @@ function hideTooltip(heading) {
     >
       <dl v-if="panel.readings.length || (panel.heading === 'realtimeNetwork' && lastReport !== null)" class="aqua-summary-fields"
         :class="{ 'aqua-summary-rates': panel.heading === 'realtimeNetwork' }">
+        <div v-if="panel.heading === 'trafficSummary' && !panel.readings.some(([key]) => key === 'summaryTotal')" class="aqua-summary-leading">
+          <img :src="trafficSummaryIcon" class="aqua-direction-icon aqua-summary-icon is-active" alt="" aria-hidden="true" decoding="async">
+        </div>
         <div v-for="[key, pair] of panel.readings" :key="key" :data-reading="key"
           :data-rate-side="panel.heading === 'realtimeNetwork' ? (key === directionLabels[directions[0]] ? 'start' : 'end') : undefined">
-          <dt :class="{ 'aqua-sr-only': key === 'summaryTotal' }">
-            <DirectionIcon v-if="key === 'up' || key === 'down'" :direction="key" :active="(stats[key === 'up' ? 'upload' : 'download'] ?? 0) > 0" />
+          <dt>
+            <img v-if="key === 'summaryTotal'" :src="trafficSummaryIcon" class="aqua-direction-icon aqua-summary-icon is-active" alt="" aria-hidden="true" decoding="async">
+            <DirectionIcon v-else-if="key === 'up' || key === 'down'" :direction="key" :active="(stats[key === 'up' ? 'upload' : 'download'] ?? 0) > 0" />
             <span class="aqua-sr-only">{{ t(key) }}</span>
           </dt>
           <dd class="aqua-truncate" :aria-label="pair.description">

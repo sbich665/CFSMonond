@@ -83,8 +83,8 @@ const directions = computed(() => {
   const data = server.value
   const total = value => showTraffic.value ? transferValue(value) : null
   const rates = [
-    { key: 'up', active: online.value && (nonNegative(data.net_out_speed) ?? 0) > 0, speed: transferValue(data.net_out_speed, '/s'), total: total(data.net_tx) },
-    { key: 'down', active: online.value && (nonNegative(data.net_in_speed) ?? 0) > 0, speed: transferValue(data.net_in_speed, '/s'), total: total(data.net_rx) }
+    { key: 'up', active: online.value && (nonNegative(data.net_out_speed) ?? 0) > 0, speed: transferValue(data.net_out_speed, '/s'), total: total(data.net_tx_monthly) },
+    { key: 'down', active: online.value && (nonNegative(data.net_in_speed) ?? 0) > 0, speed: transferValue(data.net_in_speed, '/s'), total: total(data.net_rx_monthly) }
   ].filter(direction => direction.speed || direction.total)
   return themeOptions.value.speed_order === 'download-first' ? rates.reverse() : rates
 })

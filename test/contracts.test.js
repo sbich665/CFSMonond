@@ -14,8 +14,10 @@ import {
   buildDetailCharts, mergeReadings, reportRows, trendSeries, trendTicks, trendTimeGrid, trendTimeLabel
 } from '../src/utils/detailTrends.js'
 import { readJsonStorage, writeJsonStorage } from '../src/utils/http.js'
+import { useLabels } from '../src/utils/i18n.js'
 import { clearLanguagePreference, LANGUAGES, normalizeLanguage, resolveLanguage } from '../src/utils/language.js'
 import { openLive, socketUrl, subscribedIds } from '../src/utils/live.js'
+import { additionalLabels } from '../src/utils/locales.js'
 import {
   bootTrafficUsage, capacityLabel, capacityRows, expiryInfo, expiryText, format, formatFee, gpuDevices,
   isOnline, latestReportPatch, loadAverageText, mergeSwitches, nonNegative, normalizeFlag, overviewStats, probeRows,
@@ -926,4 +928,266 @@ test('createBatchBuffer raw mode buffers until ready, respects limit, and thrott
   batch.clear()
   t.mock.timers.tick(2000)
   assert.equal(flushed.length, 2)
+})
+
+test('OverviewSummary uses traffic-summary icon, leading fallback, and human-readable byte tooltips', async () => {
+  const sfc = readFileSync(new URL('../src/components/OverviewSummary.vue', import.meta.url), 'utf8')
+  const css = readFileSync(new URL('../src/theme.css', import.meta.url), 'utf8')
+  assert.match(sfc, /import\s+trafficSummaryIcon\s+from\s+['"]\.\.\/assets\/traffic-summary\.png['"]/)
+  assert.match(sfc, /function\s+trafficValues\s*\(traffic\)\s*\{[\s\S]*?title:\s*bytes\(raw,\s*'',\s*false,\s*locale\.value\)/)
+  assert.equal(sfc.includes("title: format(raw, ' B'"), false)
+
+  const templateMatch = sfc.match(/<template>([\s\S]*?)<\/template>/)
+  assert.ok(templateMatch, 'Expected <template> in OverviewSummary.vue')
+  const { code } = compileTemplate({
+    source: templateMatch[1], filename: 'OverviewSummary.vue', id: 'overview-summary',
+    compilerOptions: { mode: 'function' }
+  })
+  const render = new Function('Vue', code)(vueRuntime)
+
+  const renderSummary = async pairPanels => {
+    const app = createSSRApp({
+      components: {
+        DirectionIcon: {
+          props: ['direction', 'active'],
+          template: '<i class="dir-icon" :data-dir="direction" :data-active="String(active)"></i>'
+        },
+        ReportAge: {
+          props: ['timestamp'],
+          template: '<time>{{ timestamp }}</time>'
+        }
+      },
+      data: () => ({
+        trafficSummaryIcon: '/assets/traffic-summary.png',
+        onlineReadings: [['onlineOfTotal', '1 / 1']],
+        onlineTitle: 'online 1 / 1',
+        pairPanels,
+        tooltip: null,
+        lastReport: null,
+        stats: { upload: 100, download: 0 },
+        directions: ['upload', 'download'],
+        directionLabels: { upload: 'up', download: 'down', total: 'summaryTotal' }
+      }),
+      methods: {
+        t: key => `t:${key}`,
+        showTooltip() {},
+        hideTooltip() {}
+      },
+      render
+    })
+    return renderToString(app)
+  }
+
+  const withTotalHtml = await renderSummary([
+    {
+      heading: 'trafficSummary',
+      labels: ['Boot', 'Cycle'],
+      readings: [
+        ['summaryTotal', { left: '2 GiB', right: '1 GiB', description: 'Total' }],
+        ['up', { left: '1 GiB', right: '512 MiB', description: 'Up' }]
+      ]
+    }
+  ])
+  assert.match(withTotalHtml, /data-reading="summaryTotal"[\s\S]*?<dt><img src="\/assets\/traffic-summary\.png" class="aqua-direction-icon aqua-summary-icon is-active"[^>]*><span class="aqua-sr-only">t:summaryTotal<\/span><\/dt>/)
+  assert.equal(withTotalHtml.includes('aqua-summary-leading'), false)
+
+  const withoutTotalHtml = await renderSummary([
+    {
+      heading: 'trafficSummary',
+      labels: ['Boot', 'Cycle'],
+      readings: [['up', { left: '1 GiB', right: '512 MiB', description: 'Up' }]]
+    }
+  ])
+  assert.match(withoutTotalHtml, /<div class="aqua-summary-leading"><img src="\/assets\/traffic-summary\.png" class="aqua-direction-icon aqua-summary-icon is-active"[^>]*><\/div>/)
+
+  assert.match(css, /#cfs-aqua\s+\.aqua-summary-icon\s*\{[^}]*inline-size:\s*1\.2em;[^}]*block-size:\s*1\.2em;/)
+  assert.match(css, /#cfs-aqua\s+\[data-summary="trafficSummary"\]\s+\.aqua-summary-fields:has\(>\s*\.aqua-summary-leading\)\s*\{[^}]*grid-template-columns:\s*auto;/)
+  assert.match(css, /html\[data-theme="dark"\]\s+#cfs-aqua\s+\.aqua-direction-icon\s*\{[^}]*filter:\s*invert\(1\);/)
+})
+
+test('ServerCard transfer bar uses monthly reset-cycle traffic fields', () => {
+  const sfc = readFileSync(new URL('../src/components/ServerCard.vue', import.meta.url), 'utf8')
+  assert.match(sfc, /key:\s*'up'[\s\S]*?total:\s*total\(data\.net_tx_monthly\)/)
+  assert.match(sfc, /key:\s*'down'[\s\S]*?total:\s*total\(data\.net_rx_monthly\)/)
+  assert.equal(/total\(data\.net_[rt]x\)/.test(sfc), false)
+  assert.match(sfc, /<span class="aqua-sr-only">\{\{\s*t\('transfer'\)\s*\}\}\s*<\/span>/)
+})
+
+test('i18n and locales use reset-cycle wording and define loadingServer across all 7 locales', () => {
+  const i18nSource = readFileSync(new URL('../src/utils/i18n.js', import.meta.url), 'utf8')
+  const localesSource = readFileSync(new URL('../src/utils/locales.js', import.meta.url), 'utf8')
+  assert.equal(i18nSource.includes('本期'), false)
+  assert.equal(localesSource.includes('本期'), false)
+
+  const monitor = createMonitor({ bases: [base] })
+  const { t } = createApp({}).provide(MonitorKey, monitor).runWithContext(useLabels)
+
+  monitor.setLanguage('zh')
+  assert.equal(t('sortTrafficUsed'), '本次重置周期用量最高')
+  assert.equal(t('periodTraffic'), '本次重置周期')
+  assert.equal(t('billingPeriod'), '本次重置周期')
+  assert.equal(t('net_rx_monthly'), '本次重置周期接收')
+  assert.equal(t('net_tx_monthly'), '本次重置周期发送')
+
+  for (const { code } of LANGUAGES) {
+    monitor.setLanguage(code)
+    const loadingText = t('loadingServer', { name: 'Tokyo-01' })
+    assert.ok(loadingText.includes('Tokyo-01') && loadingText !== 'loadingServer', `Expected loadingServer translation for ${code}`)
+    assert.notEqual(t('periodTraffic'), 'periodTraffic')
+    assert.notEqual(t('billingPeriod'), 'billingPeriod')
+  }
+
+  const twKeys = Object.keys(additionalLabels['zh-TW']).sort()
+  for (const code of ['ja', 'id', 'fr', 'es']) {
+    assert.deepEqual(Object.keys(additionalLabels[code]).sort(), twKeys)
+  }
+})
+
+test('SiteMenu converges settings with admin link and ThemeSettings renders as a floating Aqua dialog', async () => {
+  const appSfc = readFileSync(new URL('../src/App.vue', import.meta.url), 'utf8')
+  const siteMenuSfc = readFileSync(new URL('../src/components/SiteMenu.vue', import.meta.url), 'utf8')
+  const settingsSfc = readFileSync(new URL('../src/components/ThemeSettings.vue', import.meta.url), 'utf8')
+  const themeCss = readFileSync(new URL('../src/theme.css', import.meta.url), 'utf8')
+  const detailCss = readFileSync(new URL('../src/detail.css', import.meta.url), 'utf8')
+
+  assert.match(appSfc, /<SiteMenu[\s\S]*?:can-settings="authorized"[\s\S]*?@open-settings="settingsOpen = true"/)
+  assert.match(appSfc, /<ThemeSettings\s+v-if="authorized"\s+:open="settingsOpen"\s+:settings="settings"\s+@close="settingsOpen = false"\s*\/>/)
+  const toolbarSection = appSfc.match(/<header class="aqua-toolbar">[\s\S]*?<\/header>/)
+  assert.ok(toolbarSection)
+  assert.equal(toolbarSection[0].includes("t('settings')"), false)
+
+  assert.match(siteMenuSfc, /defineProps\(\{\s*adminHref:\s*String,\s*canSettings:\s*Boolean\s*\}\)/)
+  assert.match(siteMenuSfc, /defineEmits\(\['open-settings'\]\)/)
+  const menuTemplate = siteMenuSfc.match(/<template>([\s\S]*?)<\/template>/)
+  const { code: menuCode } = compileTemplate({
+    source: menuTemplate[1], filename: 'SiteMenu.vue', id: 'site-menu',
+    compilerOptions: { mode: 'function' }
+  })
+  const renderMenu = state => renderToString(createSSRApp({
+    data: () => ({ open: true, ...state }),
+    computed: { hasMenu() { return Boolean(this.adminHref || this.canSettings) } },
+    methods: {
+      t: key => `t:${key}`,
+      openSettings() {},
+      closeWithKeyboard() {},
+      focusFirstItem() {},
+      moveFocus() {}
+    },
+    render: new Function('Vue', menuCode)(vueRuntime)
+  }))
+
+  const bothMenu = await renderMenu({ canSettings: true, adminHref: '/admin#/admin' })
+  assert.match(bothMenu, /<button[^>]*class="aqua-menu-item"[^>]*>t:settings<\/button>/)
+  assert.match(bothMenu, /<a[^>]*class="aqua-menu-item"[^>]*href="\/admin#\/admin"[^>]*>t:admin<\/a>/)
+  const settingsOnlyMenu = await renderMenu({ canSettings: true, adminHref: undefined })
+  assert.match(settingsOnlyMenu, /class="aqua-menu-item"[^>]*>t:settings<\/button>/)
+  assert.equal(settingsOnlyMenu.includes('t:admin'), false)
+  const emptyMenu = await renderMenu({ canSettings: false, adminHref: undefined })
+  assert.equal(emptyMenu.includes('aqua-site-links'), false)
+
+  assert.match(settingsSfc, /import\s+['"]\.\.\/detail\.css['"]/)
+  const settingsTemplate = settingsSfc.match(/<template>([\s\S]*?)<\/template>/)
+  const { code: settingsCode } = compileTemplate({
+    source: settingsTemplate[1], filename: 'ThemeSettings.vue', id: 'theme-settings',
+    compilerOptions: { mode: 'function' }
+  })
+  const settingsHtml = await renderToString(createSSRApp({
+    data: () => ({
+      open: true,
+      themeOptions: { speed_order: 'upload-first', three_net_panel_count: 3, show_admin_link: true },
+      settings: { status: { value: 'autoSave' }, update() {}, retry() {} },
+      jsonText: '{}',
+      jsonError: ''
+    }),
+    methods: {
+      t: key => `t:${key}`,
+      emit() {},
+      onInput() {},
+      formatEditor() {},
+      resetEditor() {},
+      applyEditor() {}
+    },
+    render: new Function('Vue', settingsCode)(vueRuntime)
+  }))
+  assert.match(settingsHtml, /^<dialog[^>]*id="aqua-settings"[^>]*class="aqua-detail-window aqua-settings-window"[^>]*aria-labelledby="aqua-settings-title"/)
+  assert.match(settingsHtml, /<header class="aqua-detail-header">[\s\S]*?class="aqua-detail-close"[\s\S]*?<h1 id="aqua-settings-title"[^>]*>t:settings<\/h1>/)
+  assert.match(settingsHtml, /<div class="aqua-detail-scroll">[\s\S]*?class="aqua-setting-fields"[\s\S]*?class="aqua-setting-json"/)
+
+  assert.match(themeCss, /#cfs-aqua\s+\.aqua-menu-links\s+\.aqua-menu-item\s*\{[^}]*display:\s*block;[^}]*inline-size:\s*100%;/)
+  assert.match(themeCss, /#cfs-aqua\s+\.aqua-menu-links\s+\.aqua-menu-item:is\(:hover,\s*:focus-visible\)\s*\{\s*color:\s*white;\s*background:\s*var\(--aqua-selected\);/)
+  assert.match(themeCss, /#cfs-aqua\s+\.aqua-settings-window\s+\.aqua-setting-panel\s*\{[^}]*margin:\s*0;[^}]*box-shadow:\s*none;/)
+  assert.match(detailCss, /#cfs-aqua\s+\.aqua-detail-window\.aqua-settings-window\s*\{[^}]*inline-size:\s*min\(44rem,\s*calc\(100% - 2 \* var\(--aqua-window-inset\)\)\);[^}]*block-size:\s*auto;[^}]*max-block-size:\s*min\(88dvb,\s*46rem\);/)
+})
+
+test('ServerDetail shows compact is-loading popup carrying serverTitle before data arrives', async () => {
+  const sfc = readFileSync(new URL('../src/views/ServerDetail.vue', import.meta.url), 'utf8')
+  const detailCss = readFileSync(new URL('../src/detail.css', import.meta.url), 'utf8')
+  assert.match(sfc, /const\s+loadingDialog\s*=\s*computed\(\(\)\s*=>\s*!server\.value\s*&&\s*!currentError\.value\)/)
+
+  const dialogMatch = sfc.match(/<dialog[\s\S]*?<\/dialog>/)
+  assert.ok(dialogMatch, 'Expected <dialog> in ServerDetail.vue')
+  const { code } = compileTemplate({
+    source: dialogMatch[0], filename: 'ServerDetail.vue', id: 'server-detail',
+    compilerOptions: { mode: 'function' }
+  })
+  const render = new Function('Vue', code)(vueRuntime)
+
+  const renderDetail = state => renderToString(createSSRApp({
+    components: {
+      DetailFieldPanels: { template: '<div />' },
+      DetailSnapshot: { template: '<div />' },
+      LiveStatus: { template: '<div />' },
+      MetricsChart: { template: '<div />' },
+      SiteLoginNotice: { template: '<div />' }
+    },
+    data: () => ({
+      shared: false,
+      visible: true,
+      sites: [{ base }],
+      site: { base },
+      server: null,
+      serverTitle: 'Tokyo-01',
+      points: [],
+      range: 0.167,
+      realtime: false,
+      canUseRange: [0.167],
+      gap: 0,
+      currentError: '',
+      historyError: '',
+      fetchingHistory: false,
+      socketState: 'connecting',
+      now: instant,
+      online: true,
+      live: true,
+      switches: {},
+      charts: [],
+      ...state
+    }),
+    computed: {
+      loadingDialog() { return !this.server && !this.currentError }
+    },
+    methods: {
+      t: (key, values = {}) => values.name ? `t:${key}:${values.name}` : `t:${key}`,
+      emit() {},
+      subscribe() {},
+      loadHistory() {},
+      clockLabel: hours => String(hours)
+    },
+    render
+  }))
+
+  const loadingHtml = await renderDetail({ server: null, currentError: '' })
+  assert.match(loadingHtml, /^<dialog[^>]*class="aqua-detail-window is-loading"/)
+  assert.match(loadingHtml, /<h1 id="aqua-detail-title"[^>]*>Tokyo-01<\/h1>/)
+  assert.match(loadingHtml, /<div class="aqua-detail-loading" role="status"><p class="aqua-detail-loading-text">t:loadingServer:Tokyo-01<\/p><div class="aqua-detail-loading-track" aria-hidden="true"><\/div><\/div>/)
+
+  const loadedHtml = await renderDetail({ server: { id: 'jp-01', name: 'Tokyo-01' } })
+  assert.match(loadedHtml, /^<dialog[^>]*class="aqua-detail-window"/)
+  assert.equal(loadedHtml.includes('is-loading'), false)
+  assert.equal(loadedHtml.includes('aqua-detail-loading'), false)
+
+  assert.match(detailCss, /#cfs-aqua\s+\.aqua-detail-window\.is-loading\s*\{[^}]*inline-size:\s*min\(26rem,\s*calc\(100% - 2 \* var\(--aqua-window-inset\)\)\);[^}]*block-size:\s*auto;/)
+  assert.match(detailCss, /#cfs-aqua\s+\.aqua-detail-loading\b/)
+  assert.match(detailCss, /#cfs-aqua\s+\.aqua-detail-loading-text\b/)
+  assert.match(detailCss, /#cfs-aqua\s+\.aqua-detail-loading-track\b/)
 })

@@ -105,17 +105,16 @@ onUnmounted(() => {
   <div class="aqua-window">
     <header class="aqua-toolbar">
       <div class="aqua-brand">
-        <SiteMenu :admin-href="themeOptions.show_admin_link ? adminUrl(primary.base) : undefined" />
+        <SiteMenu
+          :admin-href="themeOptions.show_admin_link ? adminUrl(primary.base) : undefined"
+          :can-settings="authorized"
+          @open-settings="settingsOpen = true"
+        />
         <span class="aqua-brand-title" :title="siteName">{{ siteName }}</span>
       </div>
       <LanguageSelect />
-      <button
-        v-if="authorized" class="aqua-button" type="button"
-        :aria-expanded="settingsOpen" aria-controls="aqua-settings" :title="t('settings')"
-        @click="settingsOpen = !settingsOpen"
-      >{{ t('settings') }}</button>
     </header>
-    <ThemeSettings v-if="authorized" v-show="settingsOpen" :settings="settings" />
+    <ThemeSettings v-if="authorized" :open="settingsOpen" :settings="settings" @close="settingsOpen = false" />
     <Teleport to="#aqua-startup-gate" :disabled="!showStartup">
       <TurnstileGate v-if="challenge && (showStartup || !detailOpen)" :key="challenge.base + ':' + locale" :challenge="challenge" />
     </Teleport>

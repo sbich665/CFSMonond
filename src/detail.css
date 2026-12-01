@@ -30,6 +30,46 @@
 
 #cfs-aqua .aqua-detail-window[open] { display: grid; }
 #cfs-aqua .aqua-detail-window::backdrop { background: var(--aqua-detail-backdrop); }
+#cfs-aqua .aqua-detail-window.is-loading {
+  inline-size: min(26rem, calc(100% - 2 * var(--aqua-window-inset)));
+  block-size: auto;
+}
+#cfs-aqua .aqua-detail-window.aqua-settings-window {
+  inline-size: min(44rem, calc(100% - 2 * var(--aqua-window-inset)));
+  block-size: auto;
+  max-block-size: min(88dvb, 46rem);
+}
+#cfs-aqua .aqua-detail-loading {
+  display: grid;
+  justify-items: center;
+  gap: .95em;
+  padding: clamp(.65rem, 2cqi, 1.15rem) .25rem;
+  text-align: center;
+}
+#cfs-aqua .aqua-detail-loading-text {
+  color: var(--aqua-ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+#cfs-aqua .aqua-detail-loading-track {
+  overflow: hidden;
+  inline-size: min(100%, 14rem);
+  block-size: .85em;
+  border: 1px solid #586e89;
+  border-radius: 1em;
+  background: linear-gradient(#b8e6ff, #55aafa 35%, #2e85dd 46%, #1165c7 52%, #4aa0ef);
+  box-shadow: inset 0 1px 2px #20446680, 0 1px var(--aqua-glint);
+}
+#cfs-aqua .aqua-detail-loading-track::before {
+  content: "";
+  display: block;
+  block-size: 100%;
+  border-radius: inherit;
+  background: repeating-linear-gradient(115deg, #fff3 0 6px, transparent 6px 13px) 0 0 / 2em 100%;
+  animation: aqua-detail-flow 1s linear infinite;
+}
+@keyframes aqua-detail-flow { to { background-position: 2em 0; } }
+@media (prefers-reduced-motion: reduce) { #cfs-aqua .aqua-detail-loading-track::before { animation: none; } }
 
 #cfs-aqua .aqua-detail-header {
   --detail-close-size: 1.42rem;

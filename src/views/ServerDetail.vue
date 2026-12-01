@@ -24,6 +24,7 @@ const {
 
 defineExpose({ receiveUpdates })
 
+const loadingDialog = computed(() => !server.value && !currentError.value)
 const charts = computed(() => buildDetailCharts({
   server: server.value, points: points.value, switches: switches.value, locale: locale.value, t
 }))
@@ -55,7 +56,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <dialog ref="dialog" class="aqua-detail-window" aria-labelledby="aqua-detail-title" closedby="none" @cancel.prevent>
+  <dialog ref="dialog" class="aqua-detail-window" :class="{ 'is-loading': loadingDialog }"
+    aria-labelledby="aqua-detail-title" closedby="none" @cancel.prevent>
     <header class="aqua-detail-header">
       <button type="button" class="aqua-detail-close" autofocus :aria-label="t('closeDetails')" :title="t('closeDetails')" @click="emit('close')"></button>
       <h1 id="aqua-detail-title" :title="serverTitle">{{ serverTitle }}</h1>
@@ -64,7 +66,10 @@ onBeforeUnmount(() => {
       <slot />
       <LiveStatus v-if="!shared || visible" :state="socketState" :source="sites.length > 1 && site ? site.base : ''" @resume="subscribe(true)" />
       <p v-if="currentError" class="aqua-state" role="alert">{{ currentError === 'loadError' ? t('loadError') : t('loadError') + ' · ' + t(currentError) }}</p>
-      <p v-else-if="!server" class="aqua-state" role="status">{{ t('loading') }}</p>
+      <div v-else-if="loadingDialog" class="aqua-detail-loading" role="status">
+        <p class="aqua-detail-loading-text">{{ t('loadingServer', { name: serverTitle }) }}</p>
+        <div class="aqua-detail-loading-track" aria-hidden="true"></div>
+      </div>
       <SiteLoginNotice :site="site" />
       <template v-if="server">
         <DetailSnapshot :server="server" :online="online" :now="now" :live="live" :switches="switches" />

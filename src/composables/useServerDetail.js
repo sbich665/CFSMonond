@@ -15,7 +15,7 @@ export function useServerDetail(props = {}, emit = () => {}) {
   const id = String(route.params.id)
   const siteIndex = Number(route.query.site ?? 0)
   const site = Number.isInteger(siteIndex) ? sites[siteIndex] : undefined
-  const overviewRow = computed(() => site?.list?.servers.find(row => String(row.id) === id))
+  const overviewRow = computed(() => site?.list?.servers?.find(row => String(row.id) === id))
 
   const server = shallowRef(null)
   const serverTitle = computed(() => server.value?.name || overviewRow.value?.name || id)
