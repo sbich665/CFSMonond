@@ -1,15 +1,19 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
-    <meta http-equiv="Content-Security-Policy" content="default-src &#39;self&#39;; script-src &#39;self&#39; https://challenges.cloudflare.com; style-src &#39;self&#39; &#39;unsafe-inline&#39;; img-src &#39;self&#39; data:; font-src &#39;self&#39;; connect-src &#39;self&#39; https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; base-uri &#39;self&#39;; object-src &#39;none&#39;">
-    <meta name="cfsm-title" content="">
-    <meta name="cfsm-background" content="">
-    <meta name="apiBase" content="">
+    <meta http-equiv="Content-Security-Policy" content="default-src &#39;self&#39;; script-src &#39;self&#39; https://challenges.cloudflare.com; style-src &#39;self&#39; &#39;unsafe-inline&#39;; img-src &#39;self&#39; data:; font-src &#39;self&#39;; media-src &#39;self&#39;; connect-src &#39;self&#39; https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; base-uri &#39;self&#39;; object-src &#39;none&#39;">
 
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title></title>
     <style>
+      html {
+        --aqua-desktop-color: #819dbb;
+        --aqua-wallpaper: linear-gradient(156deg, #b7cedf 8%, #94b2cf 51%, #55769c);
+        --aqua-desktop-light: radial-gradient(ellipse at 27% 5%, #f6fbff85, transparent 61%),
+          radial-gradient(ellipse at 76% 37%, #badaf147, transparent 55%),
+          radial-gradient(ellipse at 49% 20%, transparent 41%, #243d5b55 100%);
+      }
       #cfs-aqua {
         --aqua-font-family: "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", system-ui, sans-serif;
       }
@@ -17,7 +21,11 @@
         margin: 0;
         padding: 0;
         min-block-size: 0;
-        background: var(--aqua-custom-wallpaper, var(--aqua-wallpaper, linear-gradient(156deg, #b7cedf 8%, #94b2cf 51%, #55769c))) center / cover;
+        background-color: var(--aqua-desktop-color);
+        background-image: var(--aqua-desktop-light), var(--aqua-custom-wallpaper, var(--aqua-wallpaper));
+        background-size: cover;
+        background-position: center;
+        background-attachment: fixed;
       }
       #aqua-startup:not([hidden]) {
         --startup-surface: repeating-linear-gradient(0deg, #fff2 0 1px, #3543540a 1px 2px, transparent 2px 3px),
@@ -40,9 +48,24 @@
         text-align: center;
       }
       #aqua-startup:not([hidden]) ~ #app { display: none; }
+      html[data-theme="dark"] {
+        --aqua-desktop-color: #182333;
+        --aqua-wallpaper: linear-gradient(156deg, #384b62 8%, #243549 51%, #152232);
+        --aqua-desktop-light: radial-gradient(ellipse at 27% 5%, #91b0d046, transparent 61%),
+          radial-gradient(ellipse at 76% 37%, #58769727, transparent 55%),
+          radial-gradient(ellipse at 49% 20%, transparent 35%, #111b28b3 100%);
+      }
+      html[data-theme="dark"] #aqua-startup {
+        --startup-surface: linear-gradient(#465568, #354252 56%, #283546);
+        --startup-ink: #edf4fd;
+      }
       @media (prefers-color-scheme: dark) {
-        html:not([data-theme="light"]) body:has(#aqua-startup:not([hidden])) {
-          background-image: var(--aqua-custom-wallpaper, linear-gradient(156deg, #384b62 8%, #243549 51%, #152232));
+        html:not([data-theme="light"]) {
+          --aqua-desktop-color: #182333;
+          --aqua-wallpaper: linear-gradient(156deg, #384b62 8%, #243549 51%, #152232);
+          --aqua-desktop-light: radial-gradient(ellipse at 27% 5%, #91b0d046, transparent 61%),
+            radial-gradient(ellipse at 76% 37%, #58769727, transparent 55%),
+            radial-gradient(ellipse at 49% 20%, transparent 35%, #111b28b3 100%);
         }
         html:not([data-theme="light"]) #aqua-startup {
           --startup-surface: linear-gradient(#465568, #354252 56%, #283546);
@@ -113,7 +136,7 @@
       }
       #aqua-startup-gate > section { margin: 1em 0 0; padding: .6em; }
     </style>
-    <script type="module" crossorigin src="./assets/index-CyP_sDED.js"></script>
+    <script type="module" crossorigin src="./assets/index-D_XRQTUy.js"></script>
   </head>
   <body>
     <div id="cfs-aqua">
