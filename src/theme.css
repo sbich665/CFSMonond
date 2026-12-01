@@ -743,6 +743,13 @@ body {
   text-align: center;
   font: 1em/1 "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
 }
+#cfs-aqua .aqua-direction-icon {
+  inline-size: 1.1em;
+  block-size: 1.1em;
+  object-fit: contain;
+  opacity: .84;
+}
+#cfs-aqua .aqua-direction-icon.is-active { opacity: .96; }
 #cfs-aqua .aqua-transfer-readings {
   display: flex;
   align-items: center;
@@ -1067,6 +1074,11 @@ html[data-theme="dark"] {
 [data-theme="dark"] #cfs-aqua .aqua-track { background: linear-gradient(#172332, #26354a); box-shadow: inset 0 1px 3px #0009, 0 1px var(--aqua-glint); }
 [data-theme="dark"] #cfs-aqua .aqua-timeout,
 [data-theme="dark"] #cfs-aqua .aqua-setting-error { color: #ffaaa1; }
+html[data-theme="dark"] #cfs-aqua .aqua-direction-icon {
+  filter: invert(1);
+  opacity: .88;
+}
+html[data-theme="dark"] #cfs-aqua .aqua-direction-icon.is-active { opacity: 1; }
 @media (pointer: coarse) {
   #cfs-aqua :is(.aqua-button, .aqua-search, .aqua-range, .aqua-server-link) { min-block-size: 2.75rem; }
 }

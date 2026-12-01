@@ -1,5 +1,6 @@
 <script setup>
 import { computed, shallowRef, watch } from 'vue'
+import DirectionIcon from './DirectionIcon.vue'
 import ReportAge from './ReportAge.vue'
 import { useMonitor } from '../composables/useMonitor.js'
 import { useLabels } from '../utils/i18n.js'
@@ -14,7 +15,6 @@ const lastReport = computed(() => entries.value.reduce((latest, { row }) => {
   const timestamp = reportTimestamp(row)
   return timestamp !== null && (latest === null || timestamp > latest) ? timestamp : latest
 }, null))
-const arrows = { up: '⬆️', down: '⬇️' }
 
 function peak(previous, reading) {
   return reading !== null && (previous === null || reading > previous) ? reading : previous
@@ -126,7 +126,7 @@ function hideTooltip(heading) {
         <div v-for="[key, pair] of panel.readings" :key="key" :data-reading="key"
           :data-rate-side="panel.heading === 'realtimeNetwork' ? (key === directionLabels[directions[0]] ? 'start' : 'end') : undefined">
           <dt :class="{ 'aqua-sr-only': key === 'summaryTotal' }">
-            <span v-if="arrows[key]" class="aqua-emoji-arrow" aria-hidden="true">{{ arrows[key] }}</span>
+            <DirectionIcon v-if="key === 'up' || key === 'down'" :direction="key" :active="(stats[key === 'up' ? 'upload' : 'download'] ?? 0) > 0" />
             <span class="aqua-sr-only">{{ t(key) }}</span>
           </dt>
           <dd class="aqua-truncate" :aria-label="pair.description">

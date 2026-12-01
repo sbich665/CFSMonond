@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { RouterLink } from 'vue-router'
+import DirectionIcon from './DirectionIcon.vue'
 import ProbeMatrix from './ProbeMatrix.vue'
 import { useMonitor } from '../composables/useMonitor.js'
 import { useLabels } from '../utils/i18n.js'
@@ -82,8 +83,8 @@ const directions = computed(() => {
   const data = server.value
   const total = value => showTraffic.value ? transferValue(value) : null
   const rates = [
-    { key: 'up', arrow: '⬆️', speed: transferValue(data.net_out_speed, '/s'), total: total(data.net_tx) },
-    { key: 'down', arrow: '⬇️', speed: transferValue(data.net_in_speed, '/s'), total: total(data.net_rx) }
+    { key: 'up', active: online.value && (nonNegative(data.net_out_speed) ?? 0) > 0, speed: transferValue(data.net_out_speed, '/s'), total: total(data.net_tx) },
+    { key: 'down', active: online.value && (nonNegative(data.net_in_speed) ?? 0) > 0, speed: transferValue(data.net_in_speed, '/s'), total: total(data.net_rx) }
   ].filter(direction => direction.speed || direction.total)
   return themeOptions.value.speed_order === 'download-first' ? rates.reverse() : rates
 })
@@ -183,7 +184,7 @@ function progress(value) {
         </dl>
         <dl v-if="directions.length" class="aqua-transfer">
           <div v-for="direction of directions" :key="direction.key" class="aqua-transfer-direction" :data-direction="direction.key">
-            <dt><span class="aqua-emoji-arrow" aria-hidden="true">{{ direction.arrow }}</span><span class="aqua-sr-only">{{ t(direction.key) }}</span></dt>
+            <dt><DirectionIcon :direction="direction.key" :active="direction.active" /><span class="aqua-sr-only">{{ t(direction.key) }}</span></dt>
             <dd class="aqua-transfer-readings">
               <span v-if="direction.speed">
                 <span class="aqua-sr-only">{{ t('speed') }}</span>

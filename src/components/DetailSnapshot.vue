@@ -1,9 +1,10 @@
 <script setup>
 import { computed } from 'vue'
+import DirectionIcon from './DirectionIcon.vue'
 import { useLabels } from '../utils/i18n.js'
 import {
   bytes, capacityLabel, epochMillis, expiryInfo, expiryText as formatExpiryText, fieldText, format, formatFee,
-  gpuDevices, normalizeFlag, number, percent, percentLabel, reportTimestamp, timeLabel
+  gpuDevices, nonNegative, normalizeFlag, number, percent, percentLabel, reportTimestamp, timeLabel
 } from '../utils/metrics.js'
 
 const props = defineProps({
@@ -61,6 +62,8 @@ const transfer = computed(() => [
     ['bootTraffic', 'net_tx', 'net_rx', ''], ['periodTraffic', 'net_tx_monthly', 'net_rx_monthly', '']
   ])
 ].map(([label, up, down, unit]) => [label, bytes(props.server[up], unit, false, locale.value), bytes(props.server[down], unit, false, locale.value)]))
+const upActive = computed(() => props.online && (nonNegative(props.server.net_out_speed) ?? 0) > 0)
+const downActive = computed(() => props.online && (nonNegative(props.server.net_in_speed) ?? 0) > 0)
 const fee = computed(() => formatFee(props.server, props.switches, t, billingUnit, locale.value))
 const expiry = computed(() => props.switches.show_expire === false ? null : expiryInfo(props.server.expire_date, props.now))
 const expiryText = computed(() => formatExpiryText(expiry.value, t))
@@ -117,9 +120,9 @@ const autoRenewal = computed(() => {
         <tbody>
           <tr v-for="[label, up, down] of transfer" :key="label">
             <th scope="row"><span :title="t(label)">{{ t(label) }}</span></th>
-            <td v-for="[direction, arrow, reading] of [['up', '⬆️', up], ['down', '⬇️', down]]" :key="direction">
+            <td v-for="[direction, reading] of [['up', up], ['down', down]]" :key="direction">
               <span class="aqua-detail-transfer" :title="t(direction) + ' · ' + reading">
-                <span class="aqua-emoji-arrow" aria-hidden="true">{{ arrow }}</span>
+                <DirectionIcon :direction="direction" :active="direction === 'up' ? upActive : downActive" />
                 <span class="aqua-sr-only">{{ t(direction) }} </span>
                 <span class="aqua-truncate" :title="reading">{{ reading }}</span>
               </span>
