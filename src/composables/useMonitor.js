@@ -1,7 +1,7 @@
 import { computed, inject, reactive, shallowReactive, shallowRef } from 'vue'
 import { createApi } from '../utils/api.js'
 import { adminUrl, normalizeThemeOptions } from '../utils/config.js'
-import { fieldText, latestReportPatch } from '../utils/metrics.js'
+import { fieldText, latestReportPatch, mergeSwitches, overviewStats, probeWindowPoints } from '../utils/metrics.js'
 import {
   clearLanguagePreference, normalizeLanguage, readLanguagePreference, resolveLanguage, saveLanguagePreference
 } from '../utils/language.js'
@@ -101,12 +101,22 @@ export function createMonitor(runtime) {
       if (!Array.isArray(data.servers)) throw new Error('Invalid server list')
       const latestReports = new Map((Array.isArray(data.latestReportUpdates) ? data.latestReportUpdates : [])
         .filter(update => update?.serverId != null).map(update => [String(update.serverId), update]))
+      const listSite = { config: site.config, list: data }
+      const servers = data.servers.map(row => {
+        const windowPoints = probeWindowPoints(mergeSwitches(listSite, row))
+        const patch = latestReportPatch(
+          row,
+          latestReports.get(String(row.id)),
+          undefined,
+          windowPoints > 0 ? { windowPoints } : undefined
+        )
+        return patch ? { ...row, ...patch } : row
+      })
+      const initialOnline = overviewStats(servers.map(row => ({ site: listSite, row }))).online
       site.list = {
         ...data,
-        servers: data.servers.map(row => {
-          const patch = latestReportPatch(row, latestReports.get(String(row.id)))
-          return patch ? { ...row, ...patch } : row
-        })
+        servers,
+        initialOnline
       }
       site.listError = null
     }).catch(error => {

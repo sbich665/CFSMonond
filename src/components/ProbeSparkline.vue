@@ -16,12 +16,22 @@ const tooltip = ref('')
 const lineWidth = 3.6
 const inset = Math.ceil(lineWidth / 2) + 1
 
+function pointX(index, count, width) {
+  return count > 1 ? inset + (width - 2 * inset) * (index / (count - 1)) : width / 2
+}
+
+function hoverIndex(x, count, width) {
+  if (count <= 0) return -1
+  if (count === 1) return 0
+  const relativeX = Math.min(1, Math.max(0, (x - inset) / (width - 2 * inset)))
+  return Math.min(count - 1, Math.max(0, Math.round(relativeX * (count - 1))))
+}
+
 function hoverBucket(event) {
   const target = event.currentTarget
   const box = target.getBoundingClientRect()
   const x = (event.clientX - box.left) * target.width / box.width
-  const relativeX = Math.min(1 - Number.EPSILON, Math.max(0, (x - inset) / (target.width - 2 * inset)))
-  const index = Math.floor(relativeX * props.trend.bucketCount)
+  const index = hoverIndex(x, series.value.length, target.width)
   const point = series.value[index]
   if (!point) {
     tooltip.value = ''
@@ -38,10 +48,11 @@ watchPostEffect(() => {
   const { width, height } = target
   const points = series.value.map(point => point.value === null ? null : Number(point.value.toFixed(2)))
   const values = points.filter(value => value !== null)
+  context.clearRect(0, 0, width, height)
+  if (!values.length) return
   const latency = props.kind === 'delay'
   const min = latency ? Math.min(...values) : 0
   const max = latency ? Math.max(...values) : 100
-  context.clearRect(0, 0, width, height)
   context.lineWidth = lineWidth
   context.lineCap = 'round'
   context.lineJoin = 'round'
@@ -55,7 +66,7 @@ watchPostEffect(() => {
       previous = false
       continue
     }
-    const x = inset + (width - 2 * inset) * ((index + 0.5) / props.trend.bucketCount)
+    const x = pointX(index, points.length, width)
     const fraction = max > min ? Math.min(1, Math.max(0, (value - min) / (max - min))) : 0.5
     const y = inset + (height - 2 * inset) * (1 - fraction)
     if (!previous) {

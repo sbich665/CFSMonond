@@ -9,7 +9,7 @@ import { useMonitor, canRead } from '../composables/useMonitor.js'
 import { ReportClockKey, createBatchBuffer, useClock, useConnections, usePageActivity } from '../composables/usePageActivity.js'
 import { useLabels } from '../utils/i18n.js'
 import { subscribedIds, ID_LIMIT } from '../utils/live.js'
-import { fieldText, OFFLINE_AFTER_MS, reportTimestamp, sortOverviewEntries } from '../utils/metrics.js'
+import { fieldText, mergeSwitches, OFFLINE_AFTER_MS, probeWindowPoints, reportTimestamp, sortOverviewEntries } from '../utils/metrics.js'
 
 const props = defineProps({ forwardReports: Boolean })
 const emit = defineEmits(['server-report'])
@@ -105,7 +105,10 @@ function subscribe(site, userInitiated = false) {
     for (const update of updates) {
       const id = String(update?.serverId ?? '')
       const row = rows.get(id)
-      if (row && allowed.has(id)) batch.add(site, row, update, messageTimestamp)
+      if (row && allowed.has(id)) {
+        const windowPoints = probeWindowPoints(mergeSwitches(site, row))
+        batch.add(site, row, update, messageTimestamp, windowPoints > 0 ? { windowPoints } : undefined)
+      }
     }
   }, userInitiated)
 }

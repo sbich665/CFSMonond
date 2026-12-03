@@ -9,7 +9,7 @@ import { useLabels } from '../utils/i18n.js'
 import {
   bootTrafficUsage, bytes, capacityLabel, capacityRows, epochMillis, expiryInfo, expiryText as formatExpiryText,
   fieldText, format, formatFee, hasIpVersion, isOnline, mergeSwitches, nonNegative, normalizeFlag, number,
-  percent, percentLabel, probeRows, probeWindows, reportTimestamp, shareByteUnits, timeLabel, uptimeDays
+  percent, percentLabel, probeRows, probeWindows, PROBES, reportTimestamp, shareByteUnits, timeLabel, uptimeDays
 } from '../utils/metrics.js'
 import { osIconUrl } from '../utils/osIcon.js'
 
@@ -89,12 +89,41 @@ const directions = computed(() => {
   return themeOptions.value.speed_order === 'download-first' ? rates.reverse() : rates
 })
 const hasNetwork = computed(() => Boolean(connections.value.length || boot.value || directions.value.length))
-const probeHistory = computed(() => switches.value.show_three_net_details === true
-  ? probeWindows(server.value.ping, server.value.loss, switches.value.latency_window)
-  : null)
+function liveProbeSnapshot(data, prefix, ts) {
+  if (ts === null) return []
+  const sample = {}
+  let hasScalar = false
+  for (const [id] of PROBES) {
+    const value = data[prefix + id]
+    if (value !== undefined && value !== false && value !== 'false') {
+      sample[id] = value
+      hasScalar = true
+    }
+  }
+  return hasScalar ? [{ ts, ...sample }] : []
+}
+
+const probeLimit = computed(() => {
+  const configured = sites[0]?.config?.theme_options?.three_net_panel_count !== undefined
+    ? themeOptions.value.three_net_panel_count
+    : (number(switches.value.three_net_panel_count) ?? themeOptions.value.three_net_panel_count)
+  const parsed = number(configured)
+  return parsed === null ? 8 : Math.max(0, Math.min(8, Math.trunc(parsed)))
+})
+const probeHistory = computed(() => {
+  if (switches.value.show_three_net_details !== true) return null
+  const ts = lastReport.value ?? props.now
+  const ping = Array.isArray(server.value.ping) && server.value.ping.length
+    ? server.value.ping
+    : liveProbeSnapshot(server.value, 'ping_', ts)
+  const loss = Array.isArray(server.value.loss) && server.value.loss.length
+    ? server.value.loss
+    : liveProbeSnapshot(server.value, 'loss_', ts)
+  return probeWindows(ping, loss, switches.value.latency_window)
+})
 const paths = computed(() => switches.value.show_three_net_details === true
   ? probeRows(server.value, switches.value, t('timeout'), locale.value, false, probeHistory.value)
-    .slice(0, themeOptions.value.three_net_panel_count)
+    .slice(0, probeLimit.value)
   : [])
 const expiry = computed(() => switches.value.show_expire !== false ? expiryInfo(server.value.expire_date, props.now) : null)
 const expiryText = computed(() => formatExpiryText(expiry.value, t))

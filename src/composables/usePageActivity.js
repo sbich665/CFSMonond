@@ -144,7 +144,7 @@ export function createBatchBuffer(onFlush, { raw = false, limit = Infinity } = {
     timer ??= setTimeout(flushNow, Math.max(0, 1000 - (performance.now() - lastFlushAt)))
   }
 
-  function add(siteOrUpdate, rowOrTimestamp, updateOrReady = true, messageTimestamp) {
+  function add(siteOrUpdate, rowOrTimestamp, updateOrReady = true, messageTimestamp, patchOptions) {
     if (raw) {
       if (!Array.isArray(siteOrUpdate?.samples)) return
       pending.push({ update: siteOrUpdate, messageTimestamp: rowOrTimestamp })
@@ -158,7 +158,8 @@ export function createBatchBuffer(onFlush, { raw = false, limit = Infinity } = {
     if (!Array.isArray(update?.samples)) return
     const key = site.index + ':' + row.id
     const current = pending.get(key)
-    const patch = latestReportPatch(row, update, messageTimestamp)
+    const baseRow = current ? { ...row, ...current.patch } : row
+    const patch = latestReportPatch(baseRow, update, messageTimestamp, patchOptions)
     if (!patch) return
     if (current) {
       const received = Math.max(current.patch.report_timestamp, patch.report_timestamp)

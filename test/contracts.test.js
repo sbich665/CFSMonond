@@ -202,7 +202,9 @@ test('private Turnstile uses both credentials, recovers once after a stale crede
   await api.servers()
   server.rotateCredential()
   await api.history('sg-01', 0.167)
-  assert.deepEqual(normalizeThemeOptions({}), { speed_order: 'upload-first', three_net_panel_count: 3, show_admin_link: true })
+  assert.deepEqual(normalizeThemeOptions({}), { speed_order: 'upload-first', three_net_panel_count: 8, show_admin_link: true })
+  assert.equal(normalizeThemeOptions({ three_net_panel_count: 0 }).three_net_panel_count, 0)
+  assert.equal(normalizeThemeOptions({ three_net_panel_count: 9 }).three_net_panel_count, 8)
   const draft = normalizeThemeOptions({ speed_order: 'download-first', three_net_panel_count: 5, show_admin_link: false, accent: 'blue' })
   assert.equal(draft.accent, 'blue')
   assert.deepEqual(await api.saveThemeOptions(draft), draft)
@@ -235,9 +237,38 @@ test('incremental batches retain report fields and distinguish unavailable, time
     sample_timestamp: instant + 2000, last_updated: instant + 3000, report_timestamp: instant + 3000, ram_used: 100
   })
   assert.equal(latestReportPatch(patch, { samples: [{ ts: instant, data: { cpu: 99 } }] }), null)
-  const next = latestReportPatch(patch, { samples: [{ data: { sample_timestamp: instant + 2500, cpu: 0, load: '0 0 0', price: '10' } }] }, instant + 301_000)
-  assert.deepEqual(next, { cpu: 0, load_avg: '0 0 0', sample_timestamp: instant + 2500, last_updated: instant + 301_000, report_timestamp: instant + 301_000 })
+  const next = latestReportPatch(patch, { samples: [{ data: { sample_timestamp: instant + 2500, cpu: 0, load: '0 0 0', price: '10', unknown_extra: 'ignored' } }] }, instant + 301_000)
+  assert.deepEqual(next, { cpu: 0, load_avg: '0 0 0', price: '10', sample_timestamp: instant + 2500, last_updated: instant + 301_000, report_timestamp: instant + 301_000 })
+  assert.equal('ping' in next, false)
+  assert.equal('loss' in next, false)
   assert.equal(isOnline(next, instant + 304_000), true)
+
+  const windowed = latestReportPatch(
+    {
+      last_updated: instant,
+      ping: [{ ts: instant - 2000, ct: 10 }, { ts: instant - 1000, ct: 11 }],
+      loss: [{ ts: instant - 2000, ct: 0 }]
+    },
+    {
+      samples: [
+        { ts: instant + 1000, data: { ping_ct: 14, loss_ct: 0 } },
+        { ts: instant + 2000, data: { ping_ct: 16, loss_ct: 5 } },
+        { ts: instant + 2000, data: { ping_cu: 25 } }
+      ]
+    },
+    instant + 2000,
+    { windowPoints: 3 }
+  )
+  assert.deepEqual(windowed.ping, [
+    { ts: instant - 1000, ct: 11 },
+    { ts: instant + 1000, ct: 14 },
+    { ts: instant + 2000, ct: 16, cu: 25 }
+  ])
+  assert.deepEqual(windowed.loss, [
+    { ts: instant - 2000, ct: 0 },
+    { ts: instant + 1000, ct: 0 },
+    { ts: instant + 2000, ct: 5 }
+  ])
   const rows = probeRows(patch, {}, '超时', 'zh')
   assert.equal(rows.length, 1)
   assert.equal(rows[0].delay, '超时')
@@ -311,6 +342,30 @@ test('sitesOverviewStats prefers server stats for node counts and falls back to 
     total: 7, online: 5, offline: 2, ipv4Only: 1, ipv6Only: 0, dualStack: 0,
     download: 900, upload: 250, bootTraffic: { download: 4000, upload: 1000 }, periodTraffic: { download: null, upload: null }
   })
+
+  const deltaTracked = [{
+    list: {
+      sysConfig: { show_tf: true },
+      initialOnline: 1,
+      stats: { total: 10, online: 7, offline: 3, globalSpeedIn: 900, globalSpeedOut: 400 },
+      servers: [
+        { last_updated: instant, ip_v4: '1', net_in_speed: 256, net_out_speed: 64 },
+        { last_updated: instant - 300_000, ip_v4: '1' }
+      ]
+    }
+  }]
+  assert.deepEqual(sitesOverviewStats(deltaTracked, instant), {
+    total: 10, online: 7, offline: 3, ipv4Only: 1, ipv6Only: 0, dualStack: 0,
+    download: 256, upload: 64, bootTraffic: { download: null, upload: null }, periodTraffic: { download: null, upload: null }
+  })
+  assert.deepEqual(sitesOverviewStats(deltaTracked, instant + 300_000), {
+    total: 10, online: 6, offline: 4, ipv4Only: 0, ipv6Only: 0, dualStack: 0,
+    download: 900, upload: 400, bootTraffic: { download: null, upload: null }, periodTraffic: { download: null, upload: null }
+  })
+  deltaTracked[0].list.servers[1].last_updated = instant + 290_000
+  deltaTracked[0].list.servers[0].last_updated = instant + 290_000
+  assert.deepEqual(sitesOverviewStats(deltaTracked, instant + 300_000).online, 8)
+  assert.deepEqual(sitesOverviewStats(deltaTracked, instant + 300_000).offline, 2)
 })
 
 test('overview traffic rows retain measured usage without a configured quota', () => {
@@ -371,7 +426,7 @@ test('overview sorting uses visible billing metrics, fresh speeds and valid expi
   assert.deepEqual(ids('default'), ['hidden', 'first', 'second', 'unknown', 'offline'])
 })
 
-test('overview probe windows keep real timestamps, gaps and zero readings', () => {
+test('overview probe windows keep real timestamps, gaps, live scalars, and zero readings', () => {
   const later = instant + 420_000
   const latest = instant + 720_000
   const windows = probeWindows([
@@ -389,18 +444,34 @@ test('overview probe windows keep real timestamps, gaps and zero readings', () =
     ping_node_3: -1, loss_node_3: 0, ping_node_4: null, loss_node_4: -1 }, {}, 'Timeout', 'en', false, windows)
   assert.deepEqual(rows.map(row => row.id), ['ct', 'cm', 'bd', 'node_2', 'node_3', 'node_4'])
   const [ct, cm, bd, node2, node3, node4] = rows
-  assert.equal(ct.delay, '60.13 ms')
-  assert.equal(ct.lossRate, '40.01%')
-  assert.equal(ct.delayFromWindow, true)
+  assert.equal(ct.delay, '8 ms')
+  assert.equal(ct.lossRate, '0%')
+  assert.equal(ct.delayFromWindow, false)
+  assert.equal(ct.lossAveraged, false)
   assert.deepEqual(ct.trend.delay.points, [{ time: instant, value: 0 }, { time: later, value: null }, { time: latest, value: 60.125 }, { time: latest + 1, value: null }])
   assert.equal(ct.trend.bucketCount, 20)
   assert.deepEqual([cm.delay, cm.delayTimeout, cm.lossRate, cm.trend], ['0 ms', false, '0%', null])
-  assert.deepEqual([bd.delayFromWindow, bd.lossAveraged, bd.delay, bd.lossRate], [false, true, '12 ms', '0%'])
+  assert.deepEqual([bd.delayFromWindow, bd.lossAveraged, bd.delay, bd.lossRate], [false, false, '12 ms', '0%'])
   assert.deepEqual([node2.delay, node2.delayTimeout, node2.lossRate], ['0.45 ms', false, '0%'])
   assert.deepEqual([node3.delay, node3.delayTimeout, node3.lossRate], ['Timeout', true, '0%'])
   assert.deepEqual([node4.delay, node4.delayTimeout, node4.lossRate, node4.lossTimeout], ['Timeout', true, 'Timeout', true])
   assert.equal(probeWindows([], [], {}), null)
-  assert.equal(probeRows({ ping_cu: false, loss_cu: false }, {}, 'Timeout', 'en', false, windows).length, 2)
+
+  const windowFallback = probeRows({ ping_cu: false, loss_cu: false }, {}, 'Timeout', 'en', false, windows)
+  assert.equal(windowFallback.length, 2)
+  assert.equal(windowFallback[0].delay, 'Timeout')
+  assert.equal(windowFallback[0].delayTimeout, true)
+  assert.equal(windowFallback[0].delayFromWindow, true)
+  assert.equal(windowFallback[0].lossRate, '20.03%')
+
+  const capped = probeWindows([
+    { ts: instant, ct: 10 }, { ts: instant + 1000, ct: 20 }, { ts: instant + 2000, ct: 30 }
+  ], [], { points: 2 })
+  assert.deepEqual(capped.get('ct').delay.points, [
+    { time: instant + 1000, value: 20 },
+    { time: instant + 2000, value: 30 }
+  ])
+  assert.equal(capped.get('ct').delay.latest, 30)
   assert.equal(probeRows({ ping_ct: 8, loss_ct: 0 }, {}, 'Timeout', 'en')[0].trend, null)
 })
 
@@ -1381,4 +1452,178 @@ test('offline ServerCard uses red Aqua well + OfflineSummary without duplicate l
   assert.match(themeCss, /#cfs-aqua\s+\.aqua-offline-list\s*\{[^}]*font-variant-numeric:\s*tabular-nums;/)
   assert.match(themeCss, /#cfs-aqua\s+\.aqua-offline-list\s+dt\s*\{[^}]*text-overflow:\s*ellipsis;/)
   assert.match(themeCss, /#cfs-aqua\s+\.aqua-offline-list\s+dd\s*\{[^}]*text-overflow:\s*ellipsis;/)
+})
+
+test('createBatchBuffer accumulates consecutive probe samples within 1s into a single patch', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const previousDocument = globalThis.document
+  globalThis.document = { hidden: false }
+  t.after(() => {
+    if (previousDocument === undefined) delete globalThis.document
+    else globalThis.document = previousDocument
+  })
+
+  const flushed = []
+  const batch = createBatchBuffer(items => flushed.push(items))
+  const site = { index: 0 }
+  const row = { id: 'jp-01', last_updated: instant, ping: [{ ts: instant, ct: 10 }], loss: [{ ts: instant, ct: 0 }] }
+
+  batch.add(site, row, { samples: [{ ts: instant + 100, data: { ping_ct: 11, loss_ct: 0 } }] }, instant + 100, { windowPoints: 3 })
+  t.mock.timers.tick(0)
+  assert.equal(flushed.length, 1)
+
+  const afterFirst = { ...row, ...flushed[0][0].patch }
+  batch.add(site, afterFirst, { samples: [{ ts: instant + 200, data: { ping_ct: 12, loss_ct: 0 } }] }, instant + 200, { windowPoints: 3 })
+  batch.add(site, afterFirst, { samples: [{ ts: instant + 600, data: { ping_ct: 15, loss_ct: 5 } }] }, instant + 600, { windowPoints: 3 })
+  t.mock.timers.tick(999)
+  assert.equal(flushed.length, 1)
+  t.mock.timers.tick(1)
+  assert.equal(flushed.length, 2)
+  assert.equal(flushed[1].length, 1)
+  assert.deepEqual(flushed[1][0].patch.ping, [
+    { ts: instant + 100, ct: 11 },
+    { ts: instant + 200, ct: 12 },
+    { ts: instant + 600, ct: 15 }
+  ])
+  assert.deepEqual(flushed[1][0].patch.loss, [
+    { ts: instant + 100, ct: 0 },
+    { ts: instant + 200, ct: 0 },
+    { ts: instant + 600, ct: 5 }
+  ])
+})
+
+test('ProbeMatrix toggles sparklines at <=3 vs >3 rows and ServerCard honors panel count and live fallback', async () => {
+  const matrixSfc = readFileSync(new URL('../src/components/ProbeMatrix.vue', import.meta.url), 'utf8')
+  const cardSfc = readFileSync(new URL('../src/components/ServerCard.vue', import.meta.url), 'utf8')
+  const themeCss = readFileSync(new URL('../src/theme.css', import.meta.url), 'utf8')
+
+  assert.match(matrixSfc, /const\s+showSparklines\s*=\s*computed\(\(\)\s*=>\s*props\.rows\.length\s*>\s*0\s*&&\s*props\.rows\.length\s*<=\s*3\)/)
+  assert.match(matrixSfc, /<ProbeSparkline\s+v-if="showSparklines\s*&&\s*row\.trend\?\.delay\?\.points\?\.length"/)
+  assert.match(matrixSfc, /<ProbeSparkline\s+v-if="showSparklines\s*&&\s*row\.trend\?\.loss\?\.points\?\.length"/)
+  assert.match(cardSfc, /sites\[0\]\?\.config\?\.theme_options\?\.three_net_panel_count\s*!==\s*undefined\s*\?\s*themeOptions\.value\.three_net_panel_count\s*:\s*\(number\(switches\.value\.three_net_panel_count\)\s*\?\?\s*themeOptions\.value\.three_net_panel_count\)/)
+  assert.match(cardSfc, /liveProbeSnapshot\(server\.value,\s*'ping_',\s*ts\)/)
+  assert.match(cardSfc, /liveProbeSnapshot\(server\.value,\s*'loss_',\s*ts\)/)
+
+  const matrixTemplate = parse(matrixSfc).descriptor.template
+  assert.ok(matrixTemplate, 'Expected <template> in ProbeMatrix.vue')
+  const { code: matrixCode } = compileTemplate({
+    source: matrixTemplate.content, filename: 'ProbeMatrix.vue', id: 'probe-matrix',
+    compilerOptions: { mode: 'function' }
+  })
+  const renderMatrix = new Function('Vue', matrixCode)(vueRuntime)
+
+  const columnReadings = (rows, value, timeout) =>
+    rows.filter(row => row?.[value] && !row[timeout]).map(row => row[value]).join('\n')
+
+  const renderProbeRows = rows => renderToString(createSSRApp({
+    components: {
+      ProbeSparkline: {
+        props: ['kind', 'name', 'trend'],
+        template: '<canvas class="aqua-probe-sparkline" :data-kind="kind" :data-name="name"></canvas>'
+      }
+    },
+    props: { rows: { type: Array, required: true } },
+    computed: {
+      showSparklines() { return this.rows.length > 0 && this.rows.length <= 3 },
+      columns() {
+        const sparklines = this.showSparklines
+        let lanes = [this.rows]
+        if (this.rows.length > 3) {
+          const middle = Math.ceil(this.rows.length / 2)
+          const right = this.rows.slice(middle)
+          if (right.length < middle) right.push(null)
+          lanes = [this.rows.slice(0, middle), right]
+        }
+        return lanes.map(lane => {
+          const delayTrend = sparklines && lane.some(row => row?.trend?.delay?.points?.length)
+          const lossTrend = sparklines && lane.some(row => row?.trend?.loss?.points?.length)
+          const lossAveraged = lane.some(row => row?.lossAveraged)
+          return {
+            rows: lane,
+            delayTrend,
+            lossTrend,
+            trend: delayTrend || lossTrend,
+            lossAverages: lossAveraged && lane.every(row => !row?.lossRate || row.lossAveraged || row.lossTimeout),
+            delayReadings: delayTrend ? columnReadings(lane, 'delay', 'delayTimeout') : undefined,
+            lossReadings: lossTrend ? columnReadings(lane, 'lossRate', 'lossTimeout') : undefined
+          }
+        })
+      }
+    },
+    methods: { t: key => `t:${key}` },
+    render: renderMatrix
+  }, { rows }))
+
+  const makeRow = (id, name, withLossTrend = true) => ({
+    id, name, delay: '12 ms', lossRate: '0%', delayTimeout: false, lossTimeout: false,
+    delayFromWindow: false, lossAveraged: false,
+    trend: {
+      delay: { points: [{ time: instant, value: 12 }], latest: 12 },
+      loss: { points: withLossTrend ? [{ time: instant, value: 0 }] : [], average: withLossTrend ? 0 : null },
+      bucketCount: 20
+    }
+  })
+
+  const threeHtml = await renderProbeRows([
+    makeRow('ct', 'Telecom', true),
+    makeRow('cu', 'Unicom', false),
+    makeRow('cm', 'Mobile', true)
+  ])
+  assert.equal(threeHtml.includes('aqua-path-paired'), false)
+  assert.match(threeHtml, /<table class="aqua-path-table aqua-path-trends">/)
+  assert.equal((threeHtml.match(/class="aqua-probe-sparkline" data-kind="delay"/g) ?? []).length, 3)
+  assert.equal((threeHtml.match(/class="aqua-probe-sparkline" data-kind="loss"/g) ?? []).length, 2)
+  assert.equal(threeHtml.includes('data-column-readings='), true)
+
+  const fourHtml = await renderProbeRows([
+    makeRow('ct', 'Telecom'),
+    makeRow('cu', 'Unicom'),
+    makeRow('cm', 'Mobile'),
+    makeRow('bd', 'BGP')
+  ])
+  assert.match(fourHtml, /<div class="aqua-card-probes aqua-path-paired">/)
+  assert.equal((fourHtml.match(/<table class="aqua-path-table">/g) ?? []).length, 2)
+  assert.equal(fourHtml.includes('aqua-path-trends'), false)
+  assert.equal(fourHtml.includes('aqua-probe-sparkline'), false)
+  assert.equal(fourHtml.includes('data-column-readings'), false)
+
+  assert.match(themeCss, /#cfs-aqua\s+\.aqua-card-probes\.aqua-path-paired\s*\{[^}]*display:\s*flex;/)
+  assert.match(themeCss, /#cfs-aqua\s+\.aqua-path-trends\s+thead\s+th:first-child\s*\{\s*width:\s*26%;\s*\}/)
+  assert.match(themeCss, /#cfs-aqua\s+\.aqua-path-value\[data-column-readings\]\s+\.aqua-path-reading\s*\{[^}]*contain:\s*initial;/)
+  assert.match(themeCss, /#cfs-aqua\s+\.aqua-probe-sparkline\s*\{[^}]*inline-size:\s*100%;/)
+})
+
+test('ProbeSparkline maps live points across the full canvas width and aligns hoverBucket', () => {
+  const sparklineSfc = readFileSync(new URL('../src/components/ProbeSparkline.vue', import.meta.url), 'utf8')
+  const scriptContent = parse(sparklineSfc).descriptor.scriptSetup?.content || ''
+  assert.equal(scriptContent.includes('bucketCount'), false)
+
+  const lineWidthMatch = scriptContent.match(/const\s+lineWidth\s*=\s*([\d.]+)/)
+  const insetMatch = scriptContent.match(/const\s+inset\s*=\s*([^\n]+)/)
+  const pointXMatch = scriptContent.match(/function\s+pointX\([^)]*\)\s*\{[\s\S]*?\n\}/)
+  const hoverIndexMatch = scriptContent.match(/function\s+hoverIndex\([^)]*\)\s*\{[\s\S]*?\n\}/)
+  assert.ok(lineWidthMatch && insetMatch && pointXMatch && hoverIndexMatch)
+
+  const { inset, pointX, hoverIndex } = new Function(`
+    const lineWidth = ${lineWidthMatch[1]};
+    const inset = ${insetMatch[1]};
+    ${pointXMatch[0]}
+    ${hoverIndexMatch[0]}
+    return { inset, pointX, hoverIndex };
+  `)()
+
+  const width = 132
+  assert.equal(pointX(0, 1, width), width / 2)
+  assert.equal(pointX(0, 2, width), inset)
+  assert.equal(pointX(1, 2, width), width - inset)
+  assert.equal(pointX(1, 3, width), width / 2)
+
+  assert.equal(hoverIndex(0, 0, width), -1)
+  assert.equal(hoverIndex(10, 1, width), 0)
+  assert.equal(hoverIndex(width - 10, 1, width), 0)
+  for (const count of [2, 3, 5]) {
+    for (let index = 0; index < count; index += 1) {
+      assert.equal(hoverIndex(pointX(index, count, width), count, width), index)
+    }
+  }
 })

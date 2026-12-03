@@ -68,11 +68,11 @@ export function isPlainObject(value) {
 
 export function normalizeThemeOptions(options) {
   const raw = isPlainObject(options) ? options : {}
-  const count = Number(raw.three_net_panel_count ?? 3)
+  const count = Number(raw.three_net_panel_count ?? 8)
   return {
     ...raw,
     speed_order: raw.speed_order === 'download-first' ? 'download-first' : 'upload-first',
-    three_net_panel_count: Number.isInteger(count) && count >= 0 && count <= 8 ? count : 3,
+    three_net_panel_count: Number.isInteger(count) && count >= 0 && count <= 8 ? count : 8,
     show_admin_link: raw.show_admin_link !== false
   }
 }

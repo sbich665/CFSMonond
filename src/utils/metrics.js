@@ -38,6 +38,8 @@ const WS_FIELDS = [
   'disk', 'gpu_info', 'net_in_speed', 'net_out_speed', 'net_rx', 'net_tx', 'net_rx_monthly', 'net_tx_monthly',
   'processes', 'tcp_conn', 'udp_conn', 'cpu_cores', 'cpu_info', 'arch', 'os', 'kernel_version',
   'agent_version', 'boot_time', 'ip_v4', 'ip_v6',
+  'traffic_limit', 'traffic_calc_type', 'reset_day', 'expire_date', 'price', 'currency', 'billing_cycle',
+  'auto_renewal', 'tags', 'server_group', 'region', 'name',
   ...PROBES.flatMap(([key]) => ['ping_' + key, 'loss_' + key])
 ]
 
@@ -171,6 +173,12 @@ export function mergeSwitches(site, server) {
   return { ...site?.config, ...server?.sysConfig, ...site?.list?.sysConfig }
 }
 
+export function probeWindowPoints(switches) {
+  if (switches?.show_three_net_details !== true) return 0
+  const points = number(switches?.latency_window?.points)
+  return Number.isInteger(points) && points > 0 ? points : 20
+}
+
 export function overviewStats(entries, now) {
   const stats = {
     total: entries.length, online: 0, ipv4Only: 0, ipv6Only: 0, dualStack: 0,
@@ -213,10 +221,16 @@ export function sitesOverviewStats(sites, now = Date.now()) {
     const entry = overviewStats(siteEntries, now)
     const apiStats = isPlainObject(site.list?.stats) ? site.list.stats : null
     const siteTotal = apiStats ? (nonNegative(apiStats.total) ?? entry.total) : entry.total
-    const siteOnline = apiStats ? (nonNegative(apiStats.online) ?? entry.online) : entry.online
-    const siteOffline = apiStats
-      ? (nonNegative(apiStats.offline) ?? Math.max(0, siteTotal - siteOnline))
-      : Math.max(0, siteTotal - siteOnline)
+    const baseOnline = apiStats ? (nonNegative(apiStats.online) ?? entry.online) : entry.online
+    const hasDelta = Boolean(apiStats && nonNegative(apiStats.online) !== null && Number.isFinite(site.list?.initialOnline))
+    const siteOnline = hasDelta
+      ? Math.min(siteTotal, Math.max(0, baseOnline + (entry.online - site.list.initialOnline)))
+      : baseOnline
+    const siteOffline = hasDelta
+      ? Math.max(0, siteTotal - siteOnline)
+      : (apiStats
+        ? (nonNegative(apiStats.offline) ?? Math.max(0, siteTotal - siteOnline))
+        : Math.max(0, siteTotal - siteOnline))
 
     summary.total += siteTotal
     summary.online += siteOnline
@@ -338,16 +352,16 @@ function disabledProbe(value) {
 }
 
 export function probeWindows(ping, loss, window) {
-  const delays = timedProbeSamples(ping)
-  const losses = timedProbeSamples(loss)
-  if (!delays.length && !losses.length) return null
   const points = number(window?.points)
   const configuredCount = Number.isInteger(points) && points > 0 ? points : 20
+  const delays = timedProbeSamples(ping).slice(-configuredCount)
+  const losses = timedProbeSamples(loss).slice(-configuredCount)
+  if (!delays.length && !losses.length) return null
   const bucketCount = Math.max(configuredCount, delays.length, losses.length)
   return new Map(PROBES.map(([id]) => {
     const delay = probeSeries(delays, id, Infinity).points
     return [id, {
-      delay: { points: delay, latest: delay.findLast(point => point.value !== null)?.value ?? null },
+      delay: { points: delay, latest: delay.at(-1)?.value ?? null },
       loss: probeSeries(losses, id, 100),
       disabled: disabledProbe(losses.at(-1)?.sample[id]),
       bucketCount
@@ -371,12 +385,14 @@ export function probeRows(server, config, timeout, locale, includeTargets = fals
     const loss = server['loss_' + id]
     const history = windows?.get(id)
     if (!includeTargets && (disabledProbe(loss) || (number(loss) === null && history?.disabled))) return []
-    const windowDelay = history?.delay.latest ?? null
-    const lossAverage = history?.loss.average ?? null
-    const latestDelay = windowDelay ?? ping
+    const hasWindowDelay = Boolean(history?.delay.points.length)
+    const hasWindowLoss = Boolean(history?.loss.points.length)
+    const windowDelay = hasWindowDelay ? (history.delay.latest ?? null) : undefined
+    const latestWindowLoss = hasWindowLoss ? (history.loss.points.at(-1)?.value ?? null) : undefined
+    const latestDelay = ping !== undefined ? ping : windowDelay
     const parsedDelay = number(latestDelay)
     const delayValue = parsedDelay !== null && parsedDelay < 0 ? null : latestDelay
-    const lossCandidate = lossAverage ?? loss
+    const lossCandidate = loss !== undefined ? loss : latestWindowLoss
     const parsedLoss = number(lossCandidate)
     const lossValue = parsedLoss !== null && parsedLoss < 0 ? null : lossCandidate
     const delay = probeReading(delayValue, ' ms', timeout, !includeTargets, locale)
@@ -386,8 +402,8 @@ export function probeRows(server, config, timeout, locale, includeTargets = fals
     return [{
       id, address, name: probeName(probe, config, locale),
       delay, lossRate, delayTimeout: delayValue === null, lossTimeout: lossValue === null,
-      delayFromWindow: windowDelay !== null, lossAveraged: lossAverage !== null,
-      trend: windowDelay !== null || lossAverage !== null ? history : null
+      delayFromWindow: ping === undefined && hasWindowDelay, lossAveraged: false,
+      trend: hasWindowDelay || hasWindowLoss ? history : null
     }]
   })
 }
@@ -511,7 +527,25 @@ export function sampleTimestamp(sample, data, fallbackTimestamp) {
   )
 }
 
-export function latestReportPatch(row, update, messageTimestamp) {
+function seedProbeWindow(entries) {
+  const map = new Map()
+  mergeProbeWindowEntries(map, entries)
+  return map
+}
+
+function mergeProbeWindowEntries(map, entries) {
+  if (!Array.isArray(entries)) return false
+  for (const entry of entries) {
+    if (!isPlainObject(entry)) continue
+    const ts = epochMillis(entry.ts ?? entry.timestamp)
+    if (ts === null) continue
+    const { timestamp: _ignored, ...rest } = entry
+    map.set(ts, { ...map.get(ts), ...rest, ts })
+  }
+  return true
+}
+
+export function latestReportPatch(row, update, messageTimestamp, options = {}) {
   if (!Array.isArray(update?.samples)) return null
   const knownTimestamp = epochMillis(row.sample_timestamp ?? row.timestamp) ?? epochMillis(row.last_updated) ?? 0
   const ordered = update.samples.map(sample => {
@@ -522,13 +556,54 @@ export function latestReportPatch(row, update, messageTimestamp) {
     .sort((left, right) => left.time - right.time)
 
   if (!ordered.length) return null
+  const trackWindows = options?.windowPoints > 0 || Array.isArray(row.ping) || Array.isArray(row.loss)
+  const maxPoints = trackWindows
+    ? Math.max(1, Number(options?.windowPoints) || row.ping?.length || row.loss?.length || 20)
+    : 0
+  const pingMap = trackWindows ? seedProbeWindow(row.ping) : null
+  const lossMap = trackWindows ? seedProbeWindow(row.loss) : null
+  let pingChanged = false
+  let lossChanged = false
+
   const patch = {}
   for (const { time, data } of ordered) {
     if (data.load_avg === undefined && typeof data.load === 'string') patch.load_avg = data.load
     for (const field of WS_FIELDS) {
       if (Object.hasOwn(data, field) && data[field] !== undefined) patch[field] = data[field]
     }
+    if (trackWindows) {
+      if (mergeProbeWindowEntries(pingMap, data.ping)) pingChanged = true
+      if (mergeProbeWindowEntries(lossMap, data.loss)) lossChanged = true
+      const pingSample = {}
+      const lossSample = {}
+      let hasPing = false
+      let hasLoss = false
+      for (const [id] of PROBES) {
+        const pingKey = 'ping_' + id
+        if (Object.hasOwn(data, pingKey) && data[pingKey] !== undefined) {
+          pingSample[id] = data[pingKey]
+          hasPing = true
+        }
+        const lossKey = 'loss_' + id
+        if (Object.hasOwn(data, lossKey) && data[lossKey] !== undefined) {
+          lossSample[id] = data[lossKey]
+          hasLoss = true
+        }
+      }
+      if (hasPing) {
+        pingMap.set(time, { ...pingMap.get(time), ...pingSample, ts: time })
+        pingChanged = true
+      }
+      if (hasLoss) {
+        lossMap.set(time, { ...lossMap.get(time), ...lossSample, ts: time })
+        lossChanged = true
+      }
+    }
     patch.sample_timestamp = time
+  }
+  if (trackWindows) {
+    if (pingChanged) patch.ping = [...pingMap.values()].sort((a, b) => a.ts - b.ts).slice(-maxPoints)
+    if (lossChanged) patch.loss = [...lossMap.values()].sort((a, b) => a.ts - b.ts).slice(-maxPoints)
   }
   const received = epochMillis(update.reportTs ?? update.report_timestamp) ?? epochMillis(messageTimestamp) ?? patch.sample_timestamp
   patch.last_updated = Math.max(received, reportTimestamp(row) ?? 0)

@@ -867,6 +867,7 @@ body {
   overflow: hidden;
 }
 #cfs-aqua .aqua-path-value[data-column-readings] .aqua-path-reading {
+  contain: initial;
   grid-area: 1 / 2;
   justify-self: start;
   text-align: start;
