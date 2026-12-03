@@ -39,6 +39,10 @@ body {
   --aqua-surface: linear-gradient(#fff, #f4f6f8 32%, #e4e9ef);
   --aqua-surface-rim: linear-gradient(#fafbfc, #c2cbd6 54%, #8997a8);
   --aqua-surface-shadow: inset 0 1px #fff, 0 0 0 1px #a0adbb, 0 2px 4px #27354838;
+  --aqua-danger-rim: linear-gradient(#fde7e5, #db817c 54%, #a83c36);
+  --aqua-danger-ring: #b8423b;
+  --aqua-danger-shadow: #a0322845;
+  --aqua-danger-well-rim: linear-gradient(#b55751, #c97f7a 52%, #dfb0ad);
   --aqua-control: linear-gradient(#fff, #f6f7f9 47%, #dce1e7 49%, #ebeff4 100%);
   --aqua-glass: linear-gradient(#c5eeff 0%, #65b8ff 23%, #318bec 48%, #1162ca 50%, #3184e2 85%, #5aabf3 100%);
   --aqua-selected: linear-gradient(#88cbff, #468ed7 20%, #206bc2 37%, #1a61b8 48%, #0b4eaa 50%, #2068c7 85%, #3890e3);
@@ -485,11 +489,16 @@ body {
   --aqua-column-gap: clamp(.2rem, .13rem + .45 * var(--card-unit), .65rem);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  /* Share header, network and resource rows, then probes, billing and last seen. */
-  grid-row: span 12;
+  /* Share header, network and resource rows, then probes and billing. */
+  grid-row: span 11;
   grid-template-rows: subgrid [title] [metadata] [location] [network] [] [usage] [] [] []
-    [probes] [billing] [last-seen] [end];
+    [probes] [billing] [end];
   margin-block-end: var(--aqua-section-gap);
+}
+#cfs-aqua .aqua-server.is-offline {
+  --aqua-surface-rim: var(--aqua-danger-rim);
+  box-shadow: inset 0 1px var(--aqua-glint), 0 0 0 1px var(--aqua-danger-ring),
+    0 0 8px var(--aqua-danger-shadow), 0 2px 5px var(--aqua-danger-shadow);
 }
 #cfs-aqua .aqua-server-body:empty { display: none; }
 #cfs-aqua .aqua-server:not(:has(.aqua-server-body > *)) .aqua-server-header { margin-block-end: var(--aqua-gutter); }
@@ -504,7 +513,7 @@ body {
 }
 #cfs-aqua .aqua-server-body {
   display: grid;
-  grid-row: network / last-seen;
+  grid-row: network / end;
   grid-template-rows: subgrid;
   grid-template-columns: minmax(0, 1fr);
   margin: 0 var(--aqua-gutter) var(--aqua-gutter);
@@ -623,14 +632,6 @@ body {
   contain: inline-size;
   margin-inline-start: 0;
 }
-#cfs-aqua .aqua-server-last-seen {
-  grid-row: last-seen / end;
-  margin: 0 var(--aqua-gutter) var(--aqua-gutter);
-  text-align: end;
-  font-size: var(--aqua-reading-size);
-  color: var(--aqua-muted);
-}
-#cfs-aqua .aqua-server-last-seen time { white-space: nowrap; color: var(--aqua-ink); }
 #cfs-aqua .aqua-status {
   display: inline-flex;
   justify-self: end;
@@ -883,8 +884,44 @@ body {
 }
 #cfs-aqua .aqua-path-table tbody th { font-weight: 600; }
 #cfs-aqua .aqua-path-table tbody tr:last-child > * { border-bottom: none; }
+#cfs-aqua .aqua-card-offline {
+  --aqua-well-rim: var(--aqua-danger-well-rim);
+}
+#cfs-aqua .aqua-offline-list {
+  display: grid;
+  font-variant-numeric: tabular-nums;
+}
+#cfs-aqua .aqua-offline-list > div {
+  display: grid;
+  grid-template-columns: fit-content(48%) minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--aqua-column-gap);
+  min-block-size: 2.24em;
+  padding-inline: var(--aqua-gutter);
+}
+#cfs-aqua .aqua-offline-list > div + div {
+  box-shadow: var(--aqua-rule);
+}
+#cfs-aqua .aqua-offline-list dt {
+  color: var(--aqua-muted);
+  font-weight: 600;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#cfs-aqua .aqua-offline-list dd {
+  text-align: end;
+  font-weight: 600;
+  color: var(--aqua-ink);
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#cfs-aqua .aqua-offline-list time { white-space: nowrap; }
 #cfs-aqua .aqua-card-billing {
-  grid-row: billing / last-seen;
+  grid-row: billing / end;
   align-self: start;
   display: flex;
   justify-content: space-between;
@@ -1095,6 +1132,10 @@ html[data-theme="dark"] #cfs-aqua {
   --aqua-surface: linear-gradient(#4a5869, #3b495b 32%, #2c3849);
   --aqua-surface-rim: linear-gradient(#8c98a7, #5c6b7d 56%, #263344);
   --aqua-surface-shadow: inset 0 1px #e4edf726, 0 0 0 1px #1c2531, 0 2px 4px #10172266;
+  --aqua-danger-rim: linear-gradient(#d47570, #994342 56%, #572226);
+  --aqua-danger-ring: #b85452;
+  --aqua-danger-shadow: #d94a4a47;
+  --aqua-danger-well-rim: linear-gradient(#66292c, #8d4346 58%, #b06a6b);
   --aqua-control: linear-gradient(#596a7c, #4c5a6c 47%, #354356 49%, #455467);
   --aqua-well: linear-gradient(#242e3b, #303e50 10px, #2c394a);
   --aqua-well-rim: linear-gradient(#1b2533, #415165 58%, #6b7989);

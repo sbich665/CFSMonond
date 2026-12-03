@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import DirectionIcon from './DirectionIcon.vue'
+import OfflineSummary from './OfflineSummary.vue'
 import ProbeMatrix from './ProbeMatrix.vue'
 import { useMonitor } from '../composables/useMonitor.js'
 import { useLabels } from '../utils/i18n.js'
@@ -22,7 +23,6 @@ const { t, locale, billingUnit } = useLabels()
 const server = computed(() => props.row)
 const lastReport = computed(() => reportTimestamp(server.value))
 const online = computed(() => isOnline(server.value, props.now))
-const lastSeen = computed(() => online.value ? null : lastReport.value)
 const switches = computed(() => mergeSwitches(props.site, server.value))
 const showTraffic = computed(() => switches.value.show_tf !== false)
 const architecture = computed(() => fieldText(server.value.arch))
@@ -133,7 +133,7 @@ function progress(value) {
 </script>
 
 <template>
-  <article class="aqua-panel aqua-server">
+  <article class="aqua-panel aqua-server" :class="{ 'is-offline': !online }">
     <header class="aqua-server-header">
       <h2>
         <RouterLink class="aqua-server-link" :to="route" :title="server.name || String(server.id)">
@@ -218,7 +218,8 @@ function progress(value) {
           </span>
         </div>
       </div>
-      <ProbeMatrix :rows="paths" />
+      <OfflineSummary v-if="!online" :last-seen="lastReport" :fallback-now="now" />
+      <ProbeMatrix v-else :rows="paths" />
       <footer v-if="expiry || fee" class="aqua-card-billing">
         <span v-if="expiry" class="aqua-expiry aqua-truncate" :title="t('expires') + ' ' + expiry.date + ' · ' + expiryText">
           <span>{{ t('expires') }} <time :datetime="expiry.date">{{ expiry.date }}</time></span>
@@ -228,8 +229,5 @@ function progress(value) {
         <span v-if="renewal" class="aqua-card-renewal aqua-truncate" :title="renewal">{{ renewal }}</span>
       </footer>
     </div>
-    <p v-if="lastSeen !== null" class="aqua-server-last-seen aqua-truncate" :title="t('lastSeen') + ' ' + timeLabel(lastSeen)">
-      {{ t('lastSeen') }} <time :datetime="new Date(lastSeen).toISOString()">{{ timeLabel(lastSeen) }}</time>
-    </p>
   </article>
 </template>

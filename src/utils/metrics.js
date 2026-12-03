@@ -463,6 +463,21 @@ export function timeLabel(value) {
   return timestamp === null ? '—' : formatTime.format(timestamp)
 }
 
+export function formatDuration(ms, t) {
+  if (!Number.isFinite(ms) || ms < 0) return t('notReported')
+  if (ms < 60_000) return t('secondsCount', { count: Math.floor(ms / 1000) })
+  const totalMinutes = Math.floor(ms / 60_000)
+  if (ms < 3_600_000) return t('minutes', { minutes: totalMinutes })
+  const totalHours = Math.floor(ms / 3_600_000)
+  if (ms < DAY) {
+    const minutes = totalMinutes % 60
+    return minutes ? t('hours', { hours: totalHours }) + ' ' + t('minutes', { minutes }) : t('hours', { hours: totalHours })
+  }
+  const days = Math.floor(ms / DAY)
+  const hours = totalHours % 24
+  return hours ? t('days', { days }) + ' ' + t('hours', { hours }) : t('days', { days })
+}
+
 export function gpuDevices(value) {
   if (typeof value === 'string') {
     try {

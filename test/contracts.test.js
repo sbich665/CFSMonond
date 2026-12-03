@@ -3,10 +3,10 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import * as vueRuntime from 'vue'
 import { createApp, createSSRApp } from 'vue'
-import { compileTemplate } from 'vue/compiler-sfc'
+import { compileTemplate, parse } from 'vue/compiler-sfc'
 import { renderToString } from 'vue/server-renderer'
 import { createMonitor, MonitorKey } from '../src/composables/useMonitor.js'
-import { createBatchBuffer, useConnections } from '../src/composables/usePageActivity.js'
+import { createBatchBuffer, ReportClockKey, useConnections } from '../src/composables/usePageActivity.js'
 import { createApi } from '../src/utils/api.js'
 import { adminUrl, isPlainObject, normalizeThemeOptions } from '../src/utils/config.js'
 import { buildFieldSets, fieldValue } from '../src/utils/detailFields.js'
@@ -19,10 +19,10 @@ import { clearLanguagePreference, LANGUAGES, normalizeLanguage, resolveLanguage 
 import { openLive, socketUrl, subscribedIds } from '../src/utils/live.js'
 import { additionalLabels } from '../src/utils/locales.js'
 import {
-  bootTrafficUsage, capacityLabel, capacityRows, expiryInfo, expiryText, format, formatFee, gpuDevices,
+  bootTrafficUsage, capacityLabel, capacityRows, expiryInfo, expiryText, format, formatDuration, formatFee, gpuDevices,
   isOnline, latestReportPatch, loadAverageText, mergeSwitches, nonNegative, normalizeFlag, overviewStats, probeRows,
   probeWindows, sampleMetrics, sampleTimestamp, shareByteUnits, sitesOverviewStats, sortOverviewEntries,
-  trafficBreakdown, uptimeDays
+  timeLabel, trafficBreakdown, uptimeDays
 } from '../src/utils/metrics.js'
 import { osIconUrl } from '../src/utils/osIcon.js'
 
@@ -1190,4 +1190,195 @@ test('ServerDetail shows compact is-loading popup carrying serverTitle before da
   assert.match(detailCss, /#cfs-aqua\s+\.aqua-detail-loading\b/)
   assert.match(detailCss, /#cfs-aqua\s+\.aqua-detail-loading-text\b/)
   assert.match(detailCss, /#cfs-aqua\s+\.aqua-detail-loading-track\b/)
+})
+
+test('formatDuration formats seconds, minutes, hours, days, and invalid inputs across all 7 locales', () => {
+  const monitor = createMonitor({ bases: [base] })
+  const { t } = createApp({}).provide(MonitorKey, monitor).runWithContext(useLabels)
+
+  monitor.setLanguage('en')
+  assert.equal(formatDuration(Number.NaN, t), 'No data')
+  assert.equal(formatDuration(Number.POSITIVE_INFINITY, t), 'No data')
+  assert.equal(formatDuration(-1, t), 'No data')
+  assert.equal(formatDuration(null, t), 'No data')
+  assert.equal(formatDuration(0, t), '0s')
+  assert.equal(formatDuration(45_900, t), '45s')
+  assert.equal(formatDuration(60_000, t), '1 min')
+  assert.equal(formatDuration(59 * 60_000 + 59_000, t), '59 min')
+  assert.equal(formatDuration(3_600_000, t), '1 h')
+  assert.equal(formatDuration(2 * 3_600_000 + 15 * 60_000, t), '2 h 15 min')
+  assert.equal(formatDuration(86_400_000, t), '1 d')
+  assert.equal(formatDuration(3 * 86_400_000 + 5 * 3_600_000, t), '3 d 5 h')
+
+  monitor.setLanguage('zh')
+  assert.equal(formatDuration(12_000, t), '12 秒')
+  assert.equal(formatDuration(2 * 3_600_000 + 15 * 60_000, t), '2 小时 15 分钟')
+  assert.equal(formatDuration(3 * 86_400_000 + 5 * 3_600_000, t), '3 天 5 小时')
+
+  const twKeys = Object.keys(additionalLabels['zh-TW']).sort()
+  for (const { code } of LANGUAGES) {
+    monitor.setLanguage(code)
+    assert.notEqual(t('offlineDuration'), 'offlineDuration', `Expected offlineDuration for ${code}`)
+    const sec = t('secondsCount', { count: 12 })
+    assert.ok(sec.includes('12') && sec !== 'secondsCount', `Expected secondsCount for ${code}`)
+    assert.notEqual(formatDuration(5 * 3_600_000 + 20 * 60_000, t), '')
+    if (code !== 'zh' && code !== 'en') {
+      assert.deepEqual(Object.keys(additionalLabels[code]).sort(), twKeys)
+    }
+  }
+})
+
+test('offline ServerCard uses red Aqua well + OfflineSummary without duplicate last-seen footer', async () => {
+  const serverCardSfc = readFileSync(new URL('../src/components/ServerCard.vue', import.meta.url), 'utf8')
+  const offlineSfc = readFileSync(new URL('../src/components/OfflineSummary.vue', import.meta.url), 'utf8')
+  const themeCss = readFileSync(new URL('../src/theme.css', import.meta.url), 'utf8')
+
+  assert.equal(serverCardSfc.includes('aqua-server-last-seen'), false)
+  assert.match(serverCardSfc, /<article\s+class="aqua-panel aqua-server"\s+:class="\{\s*'is-offline':\s*!online\s*\}"/)
+  assert.match(serverCardSfc, /<OfflineSummary\s+v-if="!online"\s+:last-seen="lastReport"\s+:fallback-now="now"\s*\/>/)
+  assert.match(serverCardSfc, /<ProbeMatrix\s+v-else\s+:rows="paths"\s*\/>/)
+
+  const offlineTemplate = parse(offlineSfc).descriptor.template
+  assert.ok(offlineTemplate, 'Expected <template> in OfflineSummary.vue')
+  const { code: offlineCode } = compileTemplate({
+    source: offlineTemplate.content, filename: 'OfflineSummary.vue', id: 'offline-summary',
+    compilerOptions: { mode: 'function' }
+  })
+  const renderOffline = new Function('Vue', offlineCode)(vueRuntime)
+
+  const renderOfflineSummary = (lastSeen, fallbackNow, injectedClock) => {
+    const app = createSSRApp({
+      props: {
+        lastSeen: { type: Number, default: null },
+        fallbackNow: { type: Number, required: true }
+      },
+      data: () => ({}),
+      computed: {
+        lastSeenLabel() { return this.lastSeen !== null ? timeLabel(this.lastSeen) : 'No data' },
+        lastSeenIso() { return this.lastSeen !== null ? new Date(this.lastSeen).toISOString() : undefined },
+        durationLabel() {
+          const clock = injectedClock ? injectedClock.value : this.fallbackNow
+          return this.lastSeen !== null ? formatDuration(Math.max(0, clock - this.lastSeen), this.t) : 'No data'
+        }
+      },
+      methods: {
+        t: (key, values = {}) => {
+          if (key === 'lastSeen') return 'Last seen'
+          if (key === 'offlineDuration') return 'Offline for'
+          if (key === 'notReported') return 'No data'
+          if (key === 'secondsCount') return `${values.count}s`
+          if (key === 'minutes') return `${values.minutes} min`
+          if (key === 'hours') return `${values.hours} h`
+          if (key === 'days') return `${values.days} d`
+          return key
+        }
+      },
+      render: renderOffline
+    }, { lastSeen, fallbackNow })
+    if (injectedClock) app.provide(ReportClockKey, injectedClock)
+    return renderToString(app)
+  }
+
+  const lastReport = instant - 305_000
+  const offlineHtml = await renderOfflineSummary(lastReport, instant)
+  assert.match(offlineHtml, /^<div class="aqua-card-probes aqua-card-offline"><dl class="aqua-offline-list">/)
+  assert.match(offlineHtml, /<dt class="aqua-truncate">Last seen<\/dt>/)
+  assert.match(offlineHtml, new RegExp(`<time datetime="${new Date(lastReport).toISOString()}">${timeLabel(lastReport)}</time>`))
+  assert.match(offlineHtml, /<dt class="aqua-truncate">Offline for<\/dt><dd class="aqua-truncate" title="5 min">5 min<\/dd>/)
+
+  const clockOverrideHtml = await renderOfflineSummary(lastReport, instant, vueRuntime.ref(instant + 3_600_000))
+  assert.match(clockOverrideHtml, /title="1 h 5 min">1 h 5 min<\/dd>/)
+
+  const missingReportHtml = await renderOfflineSummary(null, instant)
+  assert.equal(missingReportHtml.includes('<time'), false)
+  assert.match(missingReportHtml, /<dt class="aqua-truncate">Last seen<\/dt><dd class="aqua-truncate" title="No data">(?:<!--\[-->)?No data(?:<!--\]-->)?<\/dd>/)
+  assert.match(missingReportHtml, /<dt class="aqua-truncate">Offline for<\/dt><dd class="aqua-truncate" title="No data">No data<\/dd>/)
+
+  const cardTemplate = parse(serverCardSfc).descriptor.template
+  assert.ok(cardTemplate, 'Expected <template> in ServerCard.vue')
+  const { code: cardCode } = compileTemplate({
+    source: cardTemplate.content, filename: 'ServerCard.vue', id: 'server-card',
+    compilerOptions: { mode: 'function' }
+  })
+  const renderCard = new Function('Vue', cardCode)(vueRuntime)
+
+  const renderServerCard = ({ online }) => renderToString(createSSRApp({
+    components: {
+      RouterLink: { props: ['to'], template: '<a :href="String(to)"><slot /></a>' },
+      DirectionIcon: { props: ['direction', 'active'], template: '<i />' },
+      ProbeMatrix: { props: ['rows'], template: '<div class="aqua-card-probes" data-stub="probes" />' },
+      OfflineSummary: {
+        props: ['lastSeen', 'fallbackNow'],
+        template: `<div class="aqua-card-probes aqua-card-offline" data-stub="offline" :data-last-seen="String(lastSeen)" :data-now="String(fallbackNow)" />`
+      }
+    },
+    data: () => ({
+      online,
+      lastReport: online ? instant : lastReport,
+      now: instant,
+      server: { id: 'jp-01', name: 'Tokyo-01', os: 'Linux' },
+      route: '/server/jp-01',
+      flagUrl: '',
+      failedFlag: '',
+      ipVersions: [],
+      loadAverage: '',
+      kernelVersion: '',
+      agent: '',
+      architecture: '',
+      systemLocation: '',
+      tags: [],
+      group: '',
+      hasNetwork: false,
+      directions: [],
+      connections: [],
+      boot: null,
+      uptime: '',
+      uptimeTitle: '',
+      metrics: [],
+      paths: [{ id: 'ct', name: 'Telecom' }],
+      expiry: null,
+      expiryText: '',
+      fee: '',
+      renewal: '',
+      osIcon: '',
+      failedOSIcon: '',
+      locale: 'en'
+    }),
+    methods: {
+      t: key => key,
+      percentLabel: value => `${value}%`,
+      progress: value => `${value}%`,
+      timeLabel
+    },
+    render: renderCard
+  }))
+
+  const offlineCardHtml = await renderServerCard({ online: false })
+  assert.match(offlineCardHtml, /^<article class="aqua-panel aqua-server is-offline">/)
+  assert.match(offlineCardHtml, /class="aqua-card-probes aqua-card-offline" data-stub="offline"/)
+  assert.equal(offlineCardHtml.includes('data-stub="probes"'), false)
+  assert.equal(offlineCardHtml.includes('aqua-server-last-seen'), false)
+
+  const onlineCardHtml = await renderServerCard({ online: true })
+  assert.match(onlineCardHtml, /^<article class="aqua-panel aqua-server">/)
+  assert.equal(onlineCardHtml.includes('is-offline'), false)
+  assert.match(onlineCardHtml, /class="aqua-card-probes" data-stub="probes"/)
+  assert.equal(onlineCardHtml.includes('aqua-card-offline'), false)
+  assert.equal(onlineCardHtml.includes('aqua-server-last-seen'), false)
+
+  for (const token of ['--aqua-danger-rim', '--aqua-danger-ring', '--aqua-danger-shadow', '--aqua-danger-well-rim']) {
+    assert.match(themeCss, new RegExp(`#cfs-aqua\\s*\\{[\\s\\S]*?${token}:`))
+    assert.match(themeCss, new RegExp(`html\\[data-theme="dark"\\]\\s*#cfs-aqua\\s*\\{[\\s\\S]*?${token}:`))
+  }
+  assert.equal(themeCss.includes('aqua-server-last-seen'), false)
+  assert.equal(themeCss.includes('[last-seen]'), false)
+  assert.match(themeCss, /#cfs-aqua\s+\.aqua-server\s*\{[^}]*grid-row:\s*span 11;/)
+  assert.match(themeCss, /#cfs-aqua\s+\.aqua-server-body\s*\{[^}]*grid-row:\s*network \/ end;/)
+  assert.match(themeCss, /#cfs-aqua\s+\.aqua-card-billing\s*\{[^}]*grid-row:\s*billing \/ end;/)
+  assert.match(themeCss, /#cfs-aqua\s+\.aqua-server\.is-offline\s*\{[^}]*--aqua-surface-rim:\s*var\(--aqua-danger-rim\);[^}]*box-shadow:[^}]*var\(--aqua-danger-ring\)[^}]*var\(--aqua-danger-shadow\)/)
+  assert.doesNotMatch(themeCss, /#cfs-aqua\s+\.aqua-server\.is-offline\s*\{[^}]*border-width:/)
+  assert.match(themeCss, /#cfs-aqua\s+\.aqua-card-offline\s*\{[^}]*--aqua-well-rim:\s*var\(--aqua-danger-well-rim\);/)
+  assert.match(themeCss, /#cfs-aqua\s+\.aqua-offline-list\s*\{[^}]*font-variant-numeric:\s*tabular-nums;/)
+  assert.match(themeCss, /#cfs-aqua\s+\.aqua-offline-list\s+dt\s*\{[^}]*text-overflow:\s*ellipsis;/)
+  assert.match(themeCss, /#cfs-aqua\s+\.aqua-offline-list\s+dd\s*\{[^}]*text-overflow:\s*ellipsis;/)
 })
