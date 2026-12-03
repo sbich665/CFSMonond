@@ -527,6 +527,8 @@ export function sampleTimestamp(sample, data, fallbackTimestamp) {
   )
 }
 
+const NON_PROBE_WS_FIELDS = WS_FIELDS.filter(field => !field.startsWith('ping_') && !field.startsWith('loss_'))
+
 function seedProbeWindow(entries) {
   const map = new Map()
   mergeProbeWindowEntries(map, entries)
@@ -535,25 +537,145 @@ function seedProbeWindow(entries) {
 
 function mergeProbeWindowEntries(map, entries) {
   if (!Array.isArray(entries)) return false
+  let changed = false
   for (const entry of entries) {
     if (!isPlainObject(entry)) continue
     const ts = epochMillis(entry.ts ?? entry.timestamp)
     if (ts === null) continue
     const { timestamp: _ignored, ...rest } = entry
     map.set(ts, { ...map.get(ts), ...rest, ts })
+    changed = true
   }
-  return true
+  return changed
+}
+
+function extractProbeData(data, time) {
+  const pingScalars = {}
+  const lossScalars = {}
+  const pingWindowSample = {}
+  const lossWindowSample = {}
+  let hasPingWindowSample = false
+  let hasLossWindowSample = false
+  let hasPingScalar = false
+  let hasLossScalar = false
+  let pingArrayTime = null
+  let lossArrayTime = null
+
+  const pingArray = Array.isArray(data.ping) ? data.ping : null
+  if (pingArray) {
+    const entries = timedProbeSamples(pingArray)
+    pingArrayTime = entries.at(-1)?.time ?? null
+    for (const { sample } of entries) {
+      for (const [id] of PROBES) {
+        if (Object.hasOwn(sample, id) && sample[id] !== undefined) {
+          pingScalars[id] = sample[id]
+          hasPingScalar = true
+        }
+      }
+    }
+  } else if (isPlainObject(data.ping)) {
+    for (const [id] of PROBES) {
+      if (Object.hasOwn(data.ping, id) && data.ping[id] !== undefined) {
+        pingScalars[id] = data.ping[id]
+        pingWindowSample[id] = data.ping[id]
+        hasPingScalar = true
+        hasPingWindowSample = true
+      }
+    }
+  }
+
+  const lossArray = Array.isArray(data.loss) ? data.loss : null
+  if (lossArray) {
+    const entries = timedProbeSamples(lossArray)
+    lossArrayTime = entries.at(-1)?.time ?? null
+    for (const { sample } of entries) {
+      for (const [id] of PROBES) {
+        if (Object.hasOwn(sample, id) && sample[id] !== undefined) {
+          lossScalars[id] = sample[id]
+          hasLossScalar = true
+        }
+      }
+    }
+  } else if (isPlainObject(data.loss)) {
+    for (const [id] of PROBES) {
+      if (Object.hasOwn(data.loss, id) && data.loss[id] !== undefined) {
+        lossScalars[id] = data.loss[id]
+        lossWindowSample[id] = data.loss[id]
+        hasLossScalar = true
+        hasLossWindowSample = true
+      }
+    }
+  }
+
+  const pingFlatSample = {}
+  const lossFlatSample = {}
+  let hasPingFlat = false
+  let hasLossFlat = false
+  for (const [id] of PROBES) {
+    const pingKey = 'ping_' + id
+    if (Object.hasOwn(data, pingKey) && data[pingKey] !== undefined) {
+      pingScalars[id] = data[pingKey]
+      pingFlatSample[id] = data[pingKey]
+      hasPingScalar = true
+      hasPingFlat = true
+    }
+    const lossKey = 'loss_' + id
+    if (Object.hasOwn(data, lossKey) && data[lossKey] !== undefined) {
+      lossScalars[id] = data[lossKey]
+      lossFlatSample[id] = data[lossKey]
+      hasLossScalar = true
+      hasLossFlat = true
+    }
+  }
+
+  const pingObjTime = isPlainObject(data.ping) ? (epochMillis(data.ping.ts ?? data.ping.timestamp) ?? time) : time
+  const lossObjTime = isPlainObject(data.loss) ? (epochMillis(data.loss.ts ?? data.loss.timestamp) ?? time) : time
+  const hasProbe = hasPingScalar || hasLossScalar || pingArrayTime !== null || lossArrayTime !== null
+  const probeTime = Math.max(
+    hasPingWindowSample ? pingObjTime : 0,
+    hasLossWindowSample ? lossObjTime : 0,
+    hasPingFlat || hasLossFlat ? time : 0,
+    pingArrayTime ?? 0,
+    lossArrayTime ?? 0
+  )
+
+  return {
+    hasProbe,
+    probeTime: hasProbe ? probeTime : time,
+    pingScalars,
+    lossScalars,
+    pingArray,
+    lossArray,
+    pingWindowSample,
+    lossWindowSample,
+    hasPingWindowSample,
+    hasLossWindowSample,
+    pingFlatSample,
+    lossFlatSample,
+    hasPingFlat,
+    hasLossFlat,
+    pingObjTime,
+    lossObjTime
+  }
 }
 
 export function latestReportPatch(row, update, messageTimestamp, options = {}) {
   if (!Array.isArray(update?.samples)) return null
   const knownTimestamp = epochMillis(row.sample_timestamp ?? row.timestamp) ?? epochMillis(row.last_updated) ?? 0
+  const knownProbeTimestamp = epochMillis(row.probe_timestamp)
+    ?? Math.max(
+      epochMillis(row.ping?.at(-1)?.ts ?? row.ping?.at(-1)?.timestamp) ?? 0,
+      epochMillis(row.loss?.at(-1)?.ts ?? row.loss?.at(-1)?.timestamp) ?? 0
+    )
   const ordered = update.samples.map(sample => {
     const data = sampleMetrics(sample)
     const time = data ? sampleTimestamp(sample, data, update.ts ?? messageTimestamp) : null
-    return { time, data }
-  }).filter(({ time, data }) => time !== null && time >= knownTimestamp && data)
-    .sort((left, right) => left.time - right.time)
+    if (time === null || !data) return null
+    const probe = extractProbeData(data, time)
+    const applyAll = time >= knownTimestamp
+    const applyProbes = probe.hasProbe && time >= knownProbeTimestamp
+    return applyAll || applyProbes ? { time, data, probe, applyAll, applyProbes } : null
+  }).filter(Boolean).sort((left, right) => left.time - right.time)
 
   if (!ordered.length) return null
   const trackWindows = options?.windowPoints > 0 || Array.isArray(row.ping) || Array.isArray(row.loss)
@@ -566,46 +688,48 @@ export function latestReportPatch(row, update, messageTimestamp, options = {}) {
   let lossChanged = false
 
   const patch = {}
-  for (const { time, data } of ordered) {
-    if (data.load_avg === undefined && typeof data.load === 'string') patch.load_avg = data.load
-    for (const field of WS_FIELDS) {
-      if (Object.hasOwn(data, field) && data[field] !== undefined) patch[field] = data[field]
+  for (const { time, data, probe, applyAll, applyProbes } of ordered) {
+    if (applyAll) {
+      if (data.load_avg === undefined && typeof data.load === 'string') patch.load_avg = data.load
+      for (const field of NON_PROBE_WS_FIELDS) {
+        if (Object.hasOwn(data, field) && data[field] !== undefined) patch[field] = data[field]
+      }
+      patch.sample_timestamp = time
     }
-    if (trackWindows) {
-      if (mergeProbeWindowEntries(pingMap, data.ping)) pingChanged = true
-      if (mergeProbeWindowEntries(lossMap, data.loss)) lossChanged = true
-      const pingSample = {}
-      const lossSample = {}
-      let hasPing = false
-      let hasLoss = false
-      for (const [id] of PROBES) {
-        const pingKey = 'ping_' + id
-        if (Object.hasOwn(data, pingKey) && data[pingKey] !== undefined) {
-          pingSample[id] = data[pingKey]
-          hasPing = true
+    if (applyProbes) {
+      for (const [id, value] of Object.entries(probe.pingScalars)) patch['ping_' + id] = value
+      for (const [id, value] of Object.entries(probe.lossScalars)) patch['loss_' + id] = value
+      if (trackWindows) {
+        if (mergeProbeWindowEntries(pingMap, probe.pingArray)) pingChanged = true
+        if (mergeProbeWindowEntries(lossMap, probe.lossArray)) lossChanged = true
+        if (probe.hasPingWindowSample) {
+          pingMap.set(probe.pingObjTime, { ...pingMap.get(probe.pingObjTime), ...probe.pingWindowSample, ts: probe.pingObjTime })
+          pingChanged = true
         }
-        const lossKey = 'loss_' + id
-        if (Object.hasOwn(data, lossKey) && data[lossKey] !== undefined) {
-          lossSample[id] = data[lossKey]
-          hasLoss = true
+        if (probe.hasLossWindowSample) {
+          lossMap.set(probe.lossObjTime, { ...lossMap.get(probe.lossObjTime), ...probe.lossWindowSample, ts: probe.lossObjTime })
+          lossChanged = true
+        }
+        if (probe.hasPingFlat) {
+          pingMap.set(time, { ...pingMap.get(time), ...probe.pingFlatSample, ts: time })
+          pingChanged = true
+        }
+        if (probe.hasLossFlat) {
+          lossMap.set(time, { ...lossMap.get(time), ...probe.lossFlatSample, ts: time })
+          lossChanged = true
         }
       }
-      if (hasPing) {
-        pingMap.set(time, { ...pingMap.get(time), ...pingSample, ts: time })
-        pingChanged = true
-      }
-      if (hasLoss) {
-        lossMap.set(time, { ...lossMap.get(time), ...lossSample, ts: time })
-        lossChanged = true
-      }
+      patch.probe_timestamp = Math.max(patch.probe_timestamp ?? 0, probe.probeTime)
     }
-    patch.sample_timestamp = time
   }
   if (trackWindows) {
     if (pingChanged) patch.ping = [...pingMap.values()].sort((a, b) => a.ts - b.ts).slice(-maxPoints)
     if (lossChanged) patch.loss = [...lossMap.values()].sort((a, b) => a.ts - b.ts).slice(-maxPoints)
   }
-  const received = epochMillis(update.reportTs ?? update.report_timestamp) ?? epochMillis(messageTimestamp) ?? patch.sample_timestamp
+  const received = epochMillis(update.reportTs ?? update.report_timestamp)
+    ?? epochMillis(messageTimestamp)
+    ?? patch.sample_timestamp
+    ?? patch.probe_timestamp
   patch.last_updated = Math.max(received, reportTimestamp(row) ?? 0)
   patch.report_timestamp = patch.last_updated
   return patch

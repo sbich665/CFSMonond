@@ -91,6 +91,7 @@ export function createMonitor(runtime) {
       }
     }))
     themeOptions.value = normalizeThemeOptions(sites[0]?.config?.theme_options)
+    overviewFilters.order = themeOptions.value.sort_order
   }
 
   function list(site, refresh = false) {

@@ -3,13 +3,18 @@ import { isPlainObject, normalizeThemeOptions } from '../utils/config.js'
 import { useMonitor } from './useMonitor.js'
 
 export function useThemeSettings() {
-  const { sites, themeOptions } = useMonitor()
+  const { sites, themeOptions, overviewFilters } = useMonitor()
   const status = ref('')
   let draft
   let timer
   let saving = false
   let revision = 0
   let due = false
+
+  function syncThemeOptions(value) {
+    themeOptions.value = value
+    overviewFilters.order = value.sort_order
+  }
 
   async function save() {
     if (saving || !due || !draft) return
@@ -24,13 +29,13 @@ export function useThemeSettings() {
       const persisted = await primary.api.saveThemeOptions(values)
       primary.config.theme_options = persisted
       if (current === revision) {
-        themeOptions.value = normalizeThemeOptions(persisted)
+        syncThemeOptions(normalizeThemeOptions(persisted))
         draft = null
         status.value = 'saved'
       }
     } catch {
       if (current === revision) {
-        themeOptions.value = normalizeThemeOptions(primary.config.theme_options)
+        syncThemeOptions(normalizeThemeOptions(primary.config.theme_options))
         status.value = 'saveFailed'
       }
     } finally {
@@ -42,7 +47,7 @@ export function useThemeSettings() {
   function update(patch) {
     if (sites[0]?.config?.authorization !== true) return
     draft = normalizeThemeOptions({ ...(draft ?? themeOptions.value), ...patch })
-    themeOptions.value = draft
+    syncThemeOptions(draft)
     revision += 1
     status.value = 'waiting'
     due = false
@@ -60,7 +65,7 @@ export function useThemeSettings() {
     if (sites[0]?.config?.authorization !== true) return false
     clearTimeout(timer)
     draft = normalizeThemeOptions(nextObject)
-    themeOptions.value = draft
+    syncThemeOptions(draft)
     revision += 1
     due = true
     await save()
@@ -69,10 +74,19 @@ export function useThemeSettings() {
 
   function retry() {
     if (!draft || sites[0]?.config?.authorization !== true) return
-    themeOptions.value = draft
+    syncThemeOptions(draft)
     due = true
     void save()
   }
 
-  return { status, update, replace, retry }
+  function reset() {
+    clearTimeout(timer)
+    due = false
+    draft = null
+    revision += 1
+    status.value = ''
+    syncThemeOptions(normalizeThemeOptions(sites[0]?.config?.theme_options))
+  }
+
+  return { status, update, replace, retry, reset }
 }

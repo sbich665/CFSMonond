@@ -1,7 +1,7 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref, useTemplateRef, watch, watchPostEffect } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch, watchPostEffect } from 'vue'
 import { useMonitor } from '../composables/useMonitor.js'
-import { isPlainObject } from '../utils/config.js'
+import { isPlainObject, normalizeThemeOptions, SORT_ORDERS } from '../utils/config.js'
 import { useLabels } from '../utils/i18n.js'
 import '../detail.css'
 
@@ -10,14 +10,76 @@ const props = defineProps({
   settings: { type: Object, required: true }
 })
 const emit = defineEmits(['close'])
-const { themeOptions } = useMonitor()
+const { sites, themeOptions } = useMonitor()
 const { t } = useLabels()
 const dialog = useTemplateRef('dialog')
+const jsonTextarea = useTemplateRef('jsonTextarea')
+
+const sortOrderLabels = {
+  default: 'defaultOrder',
+  trafficUsed: 'sortTrafficUsed',
+  trafficPercent: 'sortTrafficPercent',
+  upload: 'sortUpload',
+  download: 'sortDownload',
+  expiry: 'sortExpiry'
+}
 
 const jsonText = ref('')
 const jsonError = ref('')
 const jsonDirty = ref(false)
 let lastSyncedJson = ''
+
+function clampCustomLineCount(value, fallback = 8) {
+  const parsed = Number(value)
+  if (!Number.isFinite(parsed)) return fallback
+  return Math.min(8, Math.max(1, Math.round(parsed)))
+}
+
+const lastCustomLineCount = ref(8)
+watch(() => themeOptions.value?.three_net_panel_count, count => {
+  if (Number.isInteger(count) && count >= 1 && count <= 8) lastCustomLineCount.value = count
+}, { immediate: true })
+
+const lineMode = computed(() => {
+  const count = themeOptions.value?.three_net_panel_count
+  if (count === 'default' || count === undefined || count === null || count === '') return 'default'
+  if (count === 0) return '0'
+  return 'custom'
+})
+
+const customLineCount = computed(() => {
+  const count = themeOptions.value?.three_net_panel_count
+  return Number.isInteger(count) && count >= 1 && count <= 8 ? count : lastCustomLineCount.value
+})
+
+function onLineModeChange(mode) {
+  if (mode === 'default') {
+    props.settings.update({ three_net_panel_count: 'default' })
+    return
+  }
+  if (mode === '0') {
+    props.settings.update({ three_net_panel_count: 0 })
+    return
+  }
+  props.settings.update({ three_net_panel_count: lastCustomLineCount.value })
+}
+
+function onCustomLineInput(event) {
+  const raw = String(event?.target?.value ?? '').trim()
+  if (!raw) return
+  const next = clampCustomLineCount(raw, lastCustomLineCount.value)
+  lastCustomLineCount.value = next
+  if (event?.target && Number(raw) !== next) event.target.value = String(next)
+  props.settings.update({ three_net_panel_count: next })
+}
+
+function onCustomLineChange(event) {
+  const raw = String(event?.target?.value ?? '').trim()
+  const next = clampCustomLineCount(raw || lastCustomLineCount.value, lastCustomLineCount.value)
+  lastCustomLineCount.value = next
+  if (event?.target) event.target.value = String(next)
+  props.settings.update({ three_net_panel_count: next })
+}
 
 watchPostEffect(() => {
   const target = dialog.value
@@ -42,6 +104,7 @@ function syncFromOptions(options) {
   const serialized = JSON.stringify(options ?? {}, null, 2)
   if (!jsonDirty.value || serialized !== lastSyncedJson) {
     jsonText.value = serialized
+    if (jsonTextarea.value) jsonTextarea.value.value = serialized
     jsonError.value = ''
     jsonDirty.value = false
   }
@@ -50,10 +113,17 @@ function syncFromOptions(options) {
 
 watch(themeOptions, syncFromOptions, { immediate: true, deep: true })
 
+watch(() => props.open, open => {
+  if (!open) return
+  jsonError.value = ''
+  if (!jsonDirty.value) syncFromOptions(themeOptions.value)
+})
+
 function parseJsonObject() {
+  const rawText = jsonTextarea.value?.value ?? jsonText.value
   let parsed
   try {
-    parsed = JSON.parse(jsonText.value)
+    parsed = JSON.parse(rawText)
   } catch {
     jsonError.value = t('invalidJson')
     return null
@@ -67,7 +137,7 @@ function parseJsonObject() {
 }
 
 function onInput(event) {
-  jsonText.value = event.target.value
+  jsonText.value = event?.target?.value ?? jsonText.value
   jsonDirty.value = true
   if (jsonError.value) jsonError.value = ''
 }
@@ -75,13 +145,28 @@ function onInput(event) {
 function formatEditor() {
   const parsed = parseJsonObject()
   if (!parsed) return
-  jsonText.value = JSON.stringify(parsed, null, 2)
+  const formatted = JSON.stringify(parsed, null, 2)
+  jsonText.value = formatted
+  if (jsonTextarea.value) jsonTextarea.value.value = formatted
+  jsonDirty.value = formatted !== lastSyncedJson
+  jsonError.value = ''
 }
 
 function resetEditor() {
-  jsonDirty.value = false
   jsonError.value = ''
-  syncFromOptions(themeOptions.value)
+  jsonDirty.value = false
+  const saved = normalizeThemeOptions(sites[0]?.config?.theme_options)
+  const savedJson = JSON.stringify(saved, null, 2)
+  const currentText = jsonTextarea.value?.value ?? jsonText.value
+  const currentOptionsJson = JSON.stringify(themeOptions.value ?? {}, null, 2)
+  if (currentText !== savedJson || currentOptionsJson !== savedJson) {
+    props.settings.reset?.()
+    jsonText.value = savedJson
+    lastSyncedJson = savedJson
+  } else {
+    jsonText.value = JSON.stringify(normalizeThemeOptions({}), null, 2)
+  }
+  if (jsonTextarea.value) jsonTextarea.value.value = jsonText.value
 }
 
 async function applyEditor() {
@@ -104,18 +189,32 @@ async function applyEditor() {
       </div>
       <div class="aqua-setting-fields">
         <label>
-          <span>{{ t('speedOrder') }}</span>
-          <select class="aqua-button" :value="themeOptions.speed_order" @change="settings.update({ speed_order: $event.target.value })">
-            <option value="upload-first">{{ t('uploadFirst') }}</option>
-            <option value="download-first">{{ t('downloadFirst') }}</option>
+          <span>{{ t('sortBy') }}</span>
+          <select class="aqua-button" :value="themeOptions.sort_order" @change="settings.update({ sort_order: $event.target.value })">
+            <option v-for="order in SORT_ORDERS" :key="order" :value="order">{{ t(sortOrderLabels[order]) }}</option>
           </select>
         </label>
         <label>
           <span>{{ t('lineCount') }}</span>
-          <select class="aqua-button" :value="themeOptions.three_net_panel_count" @change="settings.update({ three_net_panel_count: Number($event.target.value) })">
-            <option :value="0">{{ t('hideLines') }}</option>
-            <option v-for="count in 8" :key="count" :value="count">{{ count }}</option>
-          </select>
+          <div class="aqua-setting-line-control">
+            <select class="aqua-button" :value="lineMode" @change="onLineModeChange($event.target.value)">
+              <option value="default">{{ t('defaultLines') }}</option>
+              <option value="0">{{ t('hideLines') }}</option>
+              <option value="custom">{{ t('customLineCount') }}</option>
+            </select>
+            <input
+              v-if="lineMode === 'custom'"
+              type="number"
+              min="1"
+              max="8"
+              step="1"
+              class="aqua-button aqua-setting-number"
+              :aria-label="t('customLineCount')"
+              :value="customLineCount"
+              @input="onCustomLineInput"
+              @change="onCustomLineChange"
+            >
+          </div>
         </label>
         <label class="aqua-setting-check">
           <input type="checkbox" :checked="themeOptions.show_admin_link" @change="settings.update({ show_admin_link: $event.target.checked })">
@@ -134,10 +233,11 @@ async function applyEditor() {
         </div>
         <textarea
           id="aqua-theme-json"
+          ref="jsonTextarea"
+          v-model="jsonText"
           class="aqua-json-editor"
           rows="6"
           spellcheck="false"
-          :value="jsonText"
           :aria-invalid="Boolean(jsonError)"
           :aria-describedby="jsonError ? 'aqua-theme-json-error' : undefined"
           @input="onInput"

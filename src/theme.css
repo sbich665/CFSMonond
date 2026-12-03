@@ -1026,9 +1026,23 @@ body {
   outline: 1px solid var(--aqua-line);
   overflow-wrap: anywhere;
 }
-#cfs-aqua .aqua-setting-fields label > :is(select, input) { grid-column: 2; grid-row: 1; }
+#cfs-aqua .aqua-setting-fields label > :is(select, input, .aqua-setting-line-control) { grid-column: 2; grid-row: 1; }
 #cfs-aqua .aqua-setting-fields label > span { grid-column: 1; grid-row: 1; }
 #cfs-aqua .aqua-setting-fields select { min-width: 0; padding-inline: 6px; text-overflow: ellipsis; }
+#cfs-aqua .aqua-setting-line-control {
+  display: flex;
+  align-items: center;
+  gap: var(--aqua-column-gap);
+  min-width: 0;
+}
+#cfs-aqua .aqua-setting-line-control > select { flex: 1 1 auto; min-width: 0; }
+#cfs-aqua .aqua-setting-number {
+  flex: 0 0 auto;
+  inline-size: 4.2em;
+  min-width: 0;
+  padding-inline: 6px;
+  text-align: center;
+}
 #cfs-aqua .aqua-setting-check input { accent-color: var(--aqua-blue); margin: 0; justify-self: end; }
 #cfs-aqua .aqua-setting-fields > button { grid-column: 1 / -1; justify-self: end; margin: 4px var(--aqua-gutter); }
 #cfs-aqua .aqua-setting-json {

@@ -3,12 +3,13 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import * as vueRuntime from 'vue'
 import { createApp, createSSRApp } from 'vue'
-import { compileTemplate, parse } from 'vue/compiler-sfc'
+import { compileScript, compileTemplate, parse } from 'vue/compiler-sfc'
 import { renderToString } from 'vue/server-renderer'
 import { createMonitor, MonitorKey } from '../src/composables/useMonitor.js'
 import { createBatchBuffer, ReportClockKey, useConnections } from '../src/composables/usePageActivity.js'
+import { useThemeSettings } from '../src/composables/useThemeSettings.js'
 import { createApi } from '../src/utils/api.js'
-import { adminUrl, isPlainObject, normalizeThemeOptions } from '../src/utils/config.js'
+import { adminUrl, isPlainObject, normalizeThemeOptions, resolveProbeLimit, SORT_ORDERS } from '../src/utils/config.js'
 import { buildFieldSets, fieldValue } from '../src/utils/detailFields.js'
 import {
   buildDetailCharts, mergeReadings, reportRows, trendSeries, trendTicks, trendTimeGrid, trendTimeLabel
@@ -19,9 +20,9 @@ import { clearLanguagePreference, LANGUAGES, normalizeLanguage, resolveLanguage 
 import { openLive, socketUrl, subscribedIds } from '../src/utils/live.js'
 import { additionalLabels } from '../src/utils/locales.js'
 import {
-  bootTrafficUsage, capacityLabel, capacityRows, expiryInfo, expiryText, format, formatDuration, formatFee, gpuDevices,
+  bootTrafficUsage, capacityLabel, capacityRows, epochMillis, expiryInfo, expiryText, format, formatDuration, formatFee, gpuDevices,
   isOnline, latestReportPatch, loadAverageText, mergeSwitches, nonNegative, normalizeFlag, overviewStats, probeRows,
-  probeWindows, sampleMetrics, sampleTimestamp, shareByteUnits, sitesOverviewStats, sortOverviewEntries,
+  PROBES, probeWindows, sampleMetrics, sampleTimestamp, shareByteUnits, sitesOverviewStats, sortOverviewEntries,
   timeLabel, trafficBreakdown, uptimeDays
 } from '../src/utils/metrics.js'
 import { osIconUrl } from '../src/utils/osIcon.js'
@@ -202,10 +203,19 @@ test('private Turnstile uses both credentials, recovers once after a stale crede
   await api.servers()
   server.rotateCredential()
   await api.history('sg-01', 0.167)
-  assert.deepEqual(normalizeThemeOptions({}), { speed_order: 'upload-first', three_net_panel_count: 8, show_admin_link: true })
+  assert.deepEqual(normalizeThemeOptions({}), { sort_order: 'default', three_net_panel_count: 'default', show_admin_link: true })
+  assert.equal(normalizeThemeOptions({ sort_order: 'upload' }).sort_order, 'upload')
+  assert.equal(normalizeThemeOptions({ sort_order: 'unknown' }).sort_order, 'default')
+  assert.equal(normalizeThemeOptions({ three_net_panel_count: 'auto' }).three_net_panel_count, 'default')
   assert.equal(normalizeThemeOptions({ three_net_panel_count: 0 }).three_net_panel_count, 0)
-  assert.equal(normalizeThemeOptions({ three_net_panel_count: 9 }).three_net_panel_count, 8)
-  const draft = normalizeThemeOptions({ speed_order: 'download-first', three_net_panel_count: 5, show_admin_link: false, accent: 'blue' })
+  assert.equal(normalizeThemeOptions({ three_net_panel_count: 5 }).three_net_panel_count, 5)
+  assert.equal(normalizeThemeOptions({ three_net_panel_count: 9 }).three_net_panel_count, 'default')
+  assert.equal(resolveProbeLimit({ show_three_net_details: false, three_net_panel_count: 6 }, { three_net_panel_count: 3 }), 0)
+  assert.equal(resolveProbeLimit({ show_three_net_details: true, three_net_panel_count: 4 }, { three_net_panel_count: 'default' }), 4)
+  assert.equal(resolveProbeLimit({ show_three_net_details: true }, { three_net_panel_count: 'default' }), 8)
+  assert.equal(resolveProbeLimit({ show_three_net_details: true, three_net_panel_count: 4 }, { three_net_panel_count: 2 }), 2)
+  assert.equal(resolveProbeLimit({ show_three_net_details: true, three_net_panel_count: 4 }, { three_net_panel_count: 0 }), 0)
+  const draft = normalizeThemeOptions({ sort_order: 'download', three_net_panel_count: 5, show_admin_link: false, accent: 'blue' })
   assert.equal(draft.accent, 'blue')
   assert.deepEqual(await api.saveThemeOptions(draft), draft)
   assert.equal(server.challengeCount(), 2)
@@ -234,7 +244,7 @@ test('incremental batches retain report fields and distinguish unavailable, time
   ] })
   assert.deepEqual(patch, {
     cpu: 21, disk: { write_bps: 1 }, ping_ct: null, ping_cu: false, loss_ct: 0,
-    sample_timestamp: instant + 2000, last_updated: instant + 3000, report_timestamp: instant + 3000, ram_used: 100
+    sample_timestamp: instant + 2000, probe_timestamp: instant, last_updated: instant + 3000, report_timestamp: instant + 3000, ram_used: 100
   })
   assert.equal(latestReportPatch(patch, { samples: [{ ts: instant, data: { cpu: 99 } }] }), null)
   const next = latestReportPatch(patch, { samples: [{ data: { sample_timestamp: instant + 2500, cpu: 0, load: '0 0 0', price: '10', unknown_extra: 'ignored' } }] }, instant + 301_000)
@@ -1162,17 +1172,28 @@ test('SiteMenu converges settings with admin link and ThemeSettings renders as a
     source: settingsTemplate[1], filename: 'ThemeSettings.vue', id: 'theme-settings',
     compilerOptions: { mode: 'function' }
   })
-  const settingsHtml = await renderToString(createSSRApp({
+  const renderSettingsDialog = (overrides = {}) => renderToString(createSSRApp({
     data: () => ({
       open: true,
-      themeOptions: { speed_order: 'upload-first', three_net_panel_count: 3, show_admin_link: true },
-      settings: { status: { value: 'autoSave' }, update() {}, retry() {} },
+      SORT_ORDERS,
+      sortOrderLabels: {
+        default: 'defaultOrder', trafficUsed: 'sortTrafficUsed', trafficPercent: 'sortTrafficPercent',
+        upload: 'sortUpload', download: 'sortDownload', expiry: 'sortExpiry'
+      },
+      lineMode: 'custom',
+      customLineCount: 3,
+      themeOptions: { sort_order: 'upload', three_net_panel_count: 3, show_admin_link: true },
+      settings: { status: { value: 'autoSave' }, update() {}, retry() {}, reset() {} },
       jsonText: '{}',
-      jsonError: ''
+      jsonError: '',
+      ...overrides
     }),
     methods: {
       t: key => `t:${key}`,
       emit() {},
+      onLineModeChange() {},
+      onCustomLineInput() {},
+      onCustomLineChange() {},
       onInput() {},
       formatEditor() {},
       resetEditor() {},
@@ -1180,9 +1201,16 @@ test('SiteMenu converges settings with admin link and ThemeSettings renders as a
     },
     render: new Function('Vue', settingsCode)(vueRuntime)
   }))
+  const settingsHtml = await renderSettingsDialog()
   assert.match(settingsHtml, /^<dialog[^>]*id="aqua-settings"[^>]*class="aqua-detail-window aqua-settings-window"[^>]*aria-labelledby="aqua-settings-title"/)
   assert.match(settingsHtml, /<header class="aqua-detail-header">[\s\S]*?class="aqua-detail-close"[\s\S]*?<h1 id="aqua-settings-title"[^>]*>t:settings<\/h1>/)
   assert.match(settingsHtml, /<div class="aqua-detail-scroll">[\s\S]*?class="aqua-setting-fields"[\s\S]*?class="aqua-setting-json"/)
+  assert.match(settingsHtml, /t:sortBy[\s\S]*?<option[^>]*value="upload"[^>]*>t:sortUpload<\/option>/)
+  assert.match(settingsHtml, /class="aqua-setting-line-control"[\s\S]*?<option value="default">t:defaultLines<\/option>[\s\S]*?<option value="0">t:hideLines<\/option>[\s\S]*?<option value="custom">t:customLineCount<\/option>/)
+  assert.match(settingsHtml, /<input[^>]*type="number"[^>]*min="1"[^>]*max="8"[^>]*class="aqua-button aqua-setting-number"/)
+
+  const defaultModeHtml = await renderSettingsDialog({ lineMode: 'default', themeOptions: { sort_order: 'default', three_net_panel_count: 'default', show_admin_link: true } })
+  assert.equal(defaultModeHtml.includes('aqua-setting-number'), false)
 
   assert.match(themeCss, /#cfs-aqua\s+\.aqua-menu-links\s+\.aqua-menu-item\s*\{[^}]*display:\s*block;[^}]*inline-size:\s*100%;/)
   assert.match(themeCss, /#cfs-aqua\s+\.aqua-menu-links\s+\.aqua-menu-item:is\(:hover,\s*:focus-visible\)\s*\{\s*color:\s*white;\s*background:\s*var\(--aqua-selected\);/)
@@ -1500,9 +1528,10 @@ test('ProbeMatrix toggles sparklines at <=3 vs >3 rows and ServerCard honors pan
   assert.match(matrixSfc, /const\s+showSparklines\s*=\s*computed\(\(\)\s*=>\s*props\.rows\.length\s*>\s*0\s*&&\s*props\.rows\.length\s*<=\s*3\)/)
   assert.match(matrixSfc, /<ProbeSparkline\s+v-if="showSparklines\s*&&\s*row\.trend\?\.delay\?\.points\?\.length"/)
   assert.match(matrixSfc, /<ProbeSparkline\s+v-if="showSparklines\s*&&\s*row\.trend\?\.loss\?\.points\?\.length"/)
-  assert.match(cardSfc, /sites\[0\]\?\.config\?\.theme_options\?\.three_net_panel_count\s*!==\s*undefined\s*\?\s*themeOptions\.value\.three_net_panel_count\s*:\s*\(number\(switches\.value\.three_net_panel_count\)\s*\?\?\s*themeOptions\.value\.three_net_panel_count\)/)
-  assert.match(cardSfc, /liveProbeSnapshot\(server\.value,\s*'ping_',\s*ts\)/)
-  assert.match(cardSfc, /liveProbeSnapshot\(server\.value,\s*'loss_',\s*ts\)/)
+  assert.match(cardSfc, /import\s*\{\s*resolveProbeLimit\s*\}\s*from\s*'\.\.\/utils\/config\.js'/)
+  assert.match(cardSfc, /const\s+probeLimit\s*=\s*computed\(\(\)\s*=>\s*resolveProbeLimit\(switches\.value,\s*themeOptions\.value\)\)/)
+  assert.match(cardSfc, /mergeLiveProbeWindow\(server\.value\.ping,\s*server\.value,\s*'ping_',\s*ts\)/)
+  assert.match(cardSfc, /mergeLiveProbeWindow\(server\.value\.loss,\s*server\.value,\s*'loss_',\s*ts\)/)
 
   const matrixTemplate = parse(matrixSfc).descriptor.template
   assert.ok(matrixTemplate, 'Expected <template> in ProbeMatrix.vue')
@@ -1625,5 +1654,212 @@ test('ProbeSparkline maps live points across the full canvas width and aligns ho
     for (let index = 0; index < count; index += 1) {
       assert.equal(hoverIndex(pointX(index, count, width), count, width), index)
     }
+  }
+})
+
+test('openLive falls back to Date.now when message.ts is omitted and latestReportPatch retains probe updates past newer CPU timestamps', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: instant })
+  const connections = []
+  const batches = []
+  class Socket extends EventTarget {
+    constructor() { super(); connections.push(this) }
+    close() {}
+  }
+  const stop = openLive({
+    base, pageOrigin: base, Socket, scope: 'sg-01', jwt: () => '', timeoutMinutes: 0,
+    onBatch: (updates, ts) => batches.push({ updates, ts }), onStatus() {}, onTimeout() {}
+  })
+  connections[0].dispatchEvent(new Event('open'))
+  t.mock.timers.setTime(instant + 2500)
+  connections[0].dispatchEvent(new MessageEvent('message', {
+    data: JSON.stringify({ type: 'batchUpdate', updates: [{ serverId: 'sg-01', samples: [{ data: { ping_ct: 14 } }] }] })
+  }))
+  assert.equal(batches.length, 1)
+  assert.equal(batches[0].ts, instant + 2500)
+  stop()
+
+  const baseRow = {
+    id: 'sg-01',
+    cpu: 40,
+    sample_timestamp: instant + 5000,
+    timestamp: instant + 6000,
+    last_updated: instant + 5000,
+    probe_timestamp: instant + 1000,
+    ping: [{ ts: instant + 1000, ct: 10 }],
+    loss: [{ ts: instant + 1000, ct: 0 }]
+  }
+  const probeBehindCpu = latestReportPatch(baseRow, {
+    samples: [{ ts: instant + 4000, data: { cpu: 99, ping_ct: 18, loss_ct: 2 } }]
+  }, instant + 5500, { windowPoints: 3 })
+  assert.equal(probeBehindCpu.cpu, undefined)
+  assert.equal(probeBehindCpu.sample_timestamp, undefined)
+  assert.equal(probeBehindCpu.ping_ct, 18)
+  assert.equal(probeBehindCpu.loss_ct, 2)
+  assert.equal(probeBehindCpu.probe_timestamp, instant + 4000)
+  assert.deepEqual(probeBehindCpu.ping, [{ ts: instant + 1000, ct: 10 }, { ts: instant + 4000, ct: 18 }])
+  assert.deepEqual(probeBehindCpu.loss, [{ ts: instant + 1000, ct: 0 }, { ts: instant + 4000, ct: 2 }])
+  assert.equal(probeBehindCpu.last_updated, instant + 5500)
+
+  const staleMerged = { ...baseRow, ...probeBehindCpu }
+  assert.equal(latestReportPatch(staleMerged, { samples: [{ ts: instant + 3000, data: { ping_ct: 88, cpu: 12 } }] }), null)
+
+  const fallbackMsgTs = latestReportPatch(
+    { id: 'sg-01', sample_timestamp: instant + 5000, last_updated: instant + 1000 },
+    { samples: [{ data: { ping_ct: 21, loss_ct: 0 } }] },
+    instant + 4500,
+    { windowPoints: 3 }
+  )
+  assert.equal(fallbackMsgTs.ping_ct, 21)
+  assert.equal(fallbackMsgTs.loss_ct, 0)
+  assert.equal(fallbackMsgTs.probe_timestamp, instant + 4500)
+  assert.deepEqual(fallbackMsgTs.ping, [{ ts: instant + 4500, ct: 21 }])
+
+  const nestedMaps = latestReportPatch(
+    { id: 'sg-01', sample_timestamp: instant + 5000, last_updated: instant + 1000 },
+    { samples: [{ ts: instant + 4600, data: { ping: { ct: 25, cu: 31 }, loss: { ct: 0, cu: 5 } } }] },
+    instant + 4600,
+    { windowPoints: 3 }
+  )
+  assert.equal(nestedMaps.ping_ct, 25)
+  assert.equal(nestedMaps.ping_cu, 31)
+  assert.equal(nestedMaps.loss_ct, 0)
+  assert.equal(nestedMaps.loss_cu, 5)
+  assert.equal(nestedMaps.probe_timestamp, instant + 4600)
+  assert.deepEqual(nestedMaps.ping, [{ ts: instant + 4600, ct: 25, cu: 31 }])
+  assert.deepEqual(nestedMaps.loss, [{ ts: instant + 4600, ct: 0, cu: 5 }])
+
+  const nestedArrays = latestReportPatch(
+    { id: 'sg-01', sample_timestamp: instant + 5000, last_updated: instant + 1000 },
+    { samples: [{ ts: instant + 4700, data: { ping: [{ ts: instant + 4700, ct: 19 }], loss: [{ ts: instant + 4700, ct: 0 }] } }] },
+    instant + 4700,
+    { windowPoints: 3 }
+  )
+  assert.equal(nestedArrays.ping_ct, 19)
+  assert.equal(nestedArrays.loss_ct, 0)
+  assert.deepEqual(nestedArrays.ping, [{ ts: instant + 4700, ct: 19 }])
+})
+
+test('ServerCard mergeLiveProbeWindow appends newer scalars, merges same-ts entries, and falls back when window is empty', () => {
+  const cardSfc = readFileSync(new URL('../src/components/ServerCard.vue', import.meta.url), 'utf8')
+  const scriptContent = parse(cardSfc).descriptor.scriptSetup?.content || ''
+  const snapshotMatch = scriptContent.match(/function\s+liveProbeSnapshot\([^)]*\)\s*\{[\s\S]*?\n\}/)
+  const mergeMatch = scriptContent.match(/function\s+mergeLiveProbeWindow\([^)]*\)\s*\{[\s\S]*?\n\}/)
+  assert.ok(snapshotMatch && mergeMatch)
+
+  const { mergeLiveProbeWindow } = new Function('PROBES', 'epochMillis', `
+    ${snapshotMatch[0]}
+    ${mergeMatch[0]}
+    return { mergeLiveProbeWindow };
+  `)(PROBES, epochMillis)
+
+  assert.deepEqual(mergeLiveProbeWindow([], { ping_ct: 12 }, 'ping_', instant), [{ ts: instant, ct: 12 }])
+  assert.deepEqual(
+    mergeLiveProbeWindow([{ ts: instant - 1000, ct: 10 }], { ping_ct: 14 }, 'ping_', instant),
+    [{ ts: instant - 1000, ct: 10 }, { ts: instant, ct: 14 }]
+  )
+  assert.deepEqual(
+    mergeLiveProbeWindow([{ ts: instant, ct: 10 }], { ping_ct: 14, ping_cu: 22 }, 'ping_', instant),
+    [{ ts: instant, ct: 14, cu: 22 }]
+  )
+  assert.deepEqual(
+    mergeLiveProbeWindow([{ ts: instant + 1000, ct: 10 }], { ping_ct: 14 }, 'ping_', instant),
+    [{ ts: instant + 1000, ct: 10 }]
+  )
+})
+
+test('useMonitor initializes overviewFilters.order from theme_options, ThemeSettings supports 3-mode line count and format/reset, and all 7 locales match', async () => {
+  const savedConfig = {
+    is_public: true,
+    authorization: true,
+    theme_options: { sort_order: 'download', three_net_panel_count: 3, show_admin_link: true }
+  }
+  const previousFetch = globalThis.fetch
+  const previousWindow = globalThis.window
+  globalThis.window = { location: { origin: base, assign() {} } }
+  globalThis.fetch = async url => {
+    const pathname = new URL(url, base).pathname
+    if (pathname === '/api/config') return Response.json(savedConfig)
+    return Response.json({ servers: [] })
+  }
+  try {
+    const monitor = createMonitor({ bases: [base] })
+    await monitor.bootstrap()
+    assert.equal(monitor.overviewFilters.order, 'download')
+    assert.deepEqual(monitor.themeOptions.value, { sort_order: 'download', three_net_panel_count: 3, show_admin_link: true })
+
+    let settings
+    const app = createApp({ render: () => null }).provide(MonitorKey, monitor)
+    app.runWithContext(() => { settings = useThemeSettings() })
+    settings.update({ sort_order: 'upload', three_net_panel_count: 0 })
+    assert.equal(monitor.overviewFilters.order, 'upload')
+    assert.equal(monitor.themeOptions.value.three_net_panel_count, 0)
+    settings.reset()
+    assert.equal(monitor.overviewFilters.order, 'download')
+    assert.equal(monitor.themeOptions.value.three_net_panel_count, 3)
+
+    const settingsUrl = new URL('../src/components/ThemeSettings.vue', import.meta.url)
+    const strippedSfc = readFileSync(settingsUrl, 'utf8').replace(/^\s*import\s+['"]\.\.\/detail\.css['"]\s*$/m, '')
+    const { descriptor } = parse(strippedSfc, { filename: 'ThemeSettings.vue' })
+    const compiledScript = compileScript(descriptor, { id: 'theme-settings-unit', inlineTemplate: false })
+    const resolvedScript = compiledScript.content.replace(/from\s+['"]([^'"]+)['"]/g, (_, spec) => {
+      const target = spec.startsWith('.') ? new URL(spec, settingsUrl).href : import.meta.resolve(spec)
+      return `from ${JSON.stringify(target)}`
+    })
+    const mod = await import(`data:text/javascript;base64,${Buffer.from(resolvedScript).toString('base64')}`)
+    let exposed
+    const origSetup = mod.default.setup
+    const Component = {
+      ...mod.default,
+      setup(props, ctx) {
+        exposed = origSetup(props, ctx)
+        return exposed
+      },
+      render: () => null
+    }
+
+    const testApp = createSSRApp({
+      render: () => vueRuntime.h(Component, { open: false, settings })
+    }).provide(MonitorKey, monitor)
+    await renderToString(testApp)
+
+    assert.ok(exposed)
+    assert.equal(exposed.lineMode.value, 'custom')
+    assert.equal(exposed.customLineCount.value, 3)
+    exposed.onLineModeChange('default')
+    assert.equal(monitor.themeOptions.value.three_net_panel_count, 'default')
+    assert.equal(exposed.lineMode.value, 'default')
+    exposed.onLineModeChange('0')
+    assert.equal(monitor.themeOptions.value.three_net_panel_count, 0)
+    assert.equal(exposed.lineMode.value, '0')
+    exposed.onLineModeChange('custom')
+    assert.equal(monitor.themeOptions.value.three_net_panel_count, 3)
+    assert.equal(exposed.lineMode.value, 'custom')
+    exposed.onCustomLineInput({ target: { value: '12' } })
+    assert.equal(monitor.themeOptions.value.three_net_panel_count, 8)
+    settings.reset()
+
+    exposed.jsonText.value = '{"sort_order":"expiry","three_net_panel_count":"default"}'
+    exposed.formatEditor()
+    assert.equal(exposed.jsonError.value, '')
+    assert.equal(exposed.jsonText.value, JSON.stringify({ sort_order: 'expiry', three_net_panel_count: 'default' }, null, 2))
+    exposed.resetEditor()
+    assert.equal(exposed.jsonText.value, JSON.stringify(normalizeThemeOptions(savedConfig.theme_options), null, 2))
+    exposed.resetEditor()
+    assert.equal(exposed.jsonText.value, JSON.stringify(normalizeThemeOptions({}), null, 2))
+
+    const { t } = createApp({}).provide(MonitorKey, monitor).runWithContext(useLabels)
+    const twKeys = Object.keys(additionalLabels['zh-TW']).sort()
+    for (const { code } of LANGUAGES) {
+      monitor.setLanguage(code)
+      assert.notEqual(t('defaultLines'), 'defaultLines', `Expected defaultLines for ${code}`)
+      assert.notEqual(t('customLineCount'), 'customLineCount', `Expected customLineCount for ${code}`)
+      if (code !== 'zh' && code !== 'en') {
+        assert.deepEqual(Object.keys(additionalLabels[code]).sort(), twKeys)
+      }
+    }
+  } finally {
+    globalThis.fetch = previousFetch
+    if (previousWindow === undefined) delete globalThis.window
+    else globalThis.window = previousWindow
   }
 })

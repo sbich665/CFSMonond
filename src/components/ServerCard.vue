@@ -5,6 +5,7 @@ import DirectionIcon from './DirectionIcon.vue'
 import OfflineSummary from './OfflineSummary.vue'
 import ProbeMatrix from './ProbeMatrix.vue'
 import { useMonitor } from '../composables/useMonitor.js'
+import { resolveProbeLimit } from '../utils/config.js'
 import { useLabels } from '../utils/i18n.js'
 import {
   bootTrafficUsage, bytes, capacityLabel, capacityRows, epochMillis, expiryInfo, expiryText as formatExpiryText,
@@ -103,22 +104,26 @@ function liveProbeSnapshot(data, prefix, ts) {
   return hasScalar ? [{ ts, ...sample }] : []
 }
 
-const probeLimit = computed(() => {
-  const configured = sites[0]?.config?.theme_options?.three_net_panel_count !== undefined
-    ? themeOptions.value.three_net_panel_count
-    : (number(switches.value.three_net_panel_count) ?? themeOptions.value.three_net_panel_count)
-  const parsed = number(configured)
-  return parsed === null ? 8 : Math.max(0, Math.min(8, Math.trunc(parsed)))
-})
+function mergeLiveProbeWindow(windowEntries, data, prefix, ts) {
+  const existing = Array.isArray(windowEntries) ? windowEntries : []
+  const snapshot = liveProbeSnapshot(data, prefix, ts)
+  if (!existing.length) return snapshot
+  if (!snapshot.length) return existing
+  const lastEntry = existing.at(-1)
+  const lastWindowTs = epochMillis(lastEntry?.ts ?? lastEntry?.timestamp) ?? 0
+  if (ts < lastWindowTs) return existing
+  if (ts === lastWindowTs) {
+    return [...existing.slice(0, -1), { ...lastEntry, ...snapshot[0], ts }]
+  }
+  return [...existing, snapshot[0]]
+}
+
+const probeLimit = computed(() => resolveProbeLimit(switches.value, themeOptions.value))
 const probeHistory = computed(() => {
   if (switches.value.show_three_net_details !== true) return null
-  const ts = lastReport.value ?? props.now
-  const ping = Array.isArray(server.value.ping) && server.value.ping.length
-    ? server.value.ping
-    : liveProbeSnapshot(server.value, 'ping_', ts)
-  const loss = Array.isArray(server.value.loss) && server.value.loss.length
-    ? server.value.loss
-    : liveProbeSnapshot(server.value, 'loss_', ts)
+  const ts = epochMillis(server.value.probe_timestamp) ?? lastReport.value ?? props.now
+  const ping = mergeLiveProbeWindow(server.value.ping, server.value, 'ping_', ts)
+  const loss = mergeLiveProbeWindow(server.value.loss, server.value, 'loss_', ts)
   return probeWindows(ping, loss, switches.value.latency_window)
 })
 const paths = computed(() => switches.value.show_three_net_details === true

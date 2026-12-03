@@ -66,13 +66,38 @@ export function isPlainObject(value) {
   return proto === Object.prototype || proto === null
 }
 
+export const SORT_ORDERS = ['default', 'trafficUsed', 'trafficPercent', 'upload', 'download', 'expiry']
+
+function normalizeLineCount(value) {
+  if (value === undefined || value === null || value === 'default' || value === 'auto' || value === '') {
+    return 'default'
+  }
+  if (typeof value === 'boolean' || (typeof value === 'string' && value.trim() === '')) {
+    return 'default'
+  }
+  const count = Number(value)
+  return Number.isInteger(count) && count >= 0 && count <= 8 ? count : 'default'
+}
+
 export function normalizeThemeOptions(options) {
   const raw = isPlainObject(options) ? options : {}
-  const count = Number(raw.three_net_panel_count ?? 8)
   return {
     ...raw,
-    speed_order: raw.speed_order === 'download-first' ? 'download-first' : 'upload-first',
-    three_net_panel_count: Number.isInteger(count) && count >= 0 && count <= 8 ? count : 8,
+    sort_order: SORT_ORDERS.includes(raw.sort_order) ? raw.sort_order : 'default',
+    three_net_panel_count: normalizeLineCount(raw.three_net_panel_count),
     show_admin_link: raw.show_admin_link !== false
   }
+}
+
+export function resolveProbeLimit(switches, themeOptionsValue) {
+  if (switches?.show_three_net_details !== true) return 0
+  const setting = themeOptionsValue?.three_net_panel_count
+  if (setting === undefined || setting === null || setting === 'default' || setting === 'auto' || setting === '') {
+    const rawBackend = switches?.three_net_panel_count
+    if (rawBackend === undefined || rawBackend === null || rawBackend === '' || typeof rawBackend === 'boolean') return 8
+    const backend = Number(rawBackend)
+    return Number.isInteger(backend) && backend >= 0 && backend <= 8 ? backend : 8
+  }
+  const count = Number(setting)
+  return Number.isInteger(count) && count >= 0 && count <= 8 ? count : 8
 }
